@@ -9,7 +9,7 @@ export default function AssessPage() {
   return (
     <>
       <SiteHeader wide>
-        <Link href="/#how" className="text-[15px] text-slate no-underline hover:text-ink">How it works</Link>
+        <Link href="/how-it-works" className="text-[15px] text-slate no-underline hover:text-ink">How it works</Link>
       </SiteHeader>
       <main>
         <Suspense fallback={<p className="mx-auto max-w-[1440px] px-8 py-6 text-slate">Loading…</p>}>

@@ -57,7 +57,7 @@ export default function Home() {
   return (
     <>
       <SiteHeader>
-        <a href="#how" className="text-[15px] text-slate no-underline hover:text-ink">How it works</a>
+        <Link href="/how-it-works" className="text-[15px] text-slate no-underline hover:text-ink">How it works</Link>
         <a href="#get" className="text-[15px] text-slate no-underline hover:text-ink">What you get</a>
         <a href="#who" className="text-[15px] text-slate no-underline hover:text-ink">Who it&apos;s for</a>
         <Link href="/assess" className="cs-btn cs-btn-primary">Assess a repo</Link>
@@ -162,7 +162,10 @@ export default function Home() {
               <h3 className="m-0 text-[17px] font-semibold leading-[26px]">Every step is visible as it happens</h3>
               <p className="m-0 text-slate">Watch the Lead plan, the investigators answer in parallel and the critic send gaps back, on a recorded sample run.</p>
             </div>
-            <Link href="/assess" className="cs-btn cs-btn-secondary">View replay</Link>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/how-it-works" className="cs-btn cs-btn-secondary">See the full agent flow</Link>
+              <Link href="/assess" className="cs-btn cs-btn-secondary">View replay</Link>
+            </div>
           </div>
         </section>
 
