@@ -12,7 +12,7 @@ import {
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** deadline: when agents are asked to wrap up. hardDeadline: no model call may run past it. */
-export type Ctx = { emit: Emit; deadline: number; hardDeadline: number; addTokens: (n: number) => void };
+export type Ctx = { emit: Emit; deadline: number; hardDeadline: number; addTokens: (total: number, cachedRead: number) => void };
 
 const common = (ctx: Ctx) => ({ emit: ctx.emit, deadline: ctx.deadline, hardDeadline: ctx.hardDeadline, onTokens: ctx.addTokens });
 

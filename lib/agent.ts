@@ -1,6 +1,6 @@
 import type OpenAI from "openai";
 import { z } from "zod";
-import { llm, TOOL_CHOICE } from "./llm";
+import { llm, PROMPT_CACHE, TOOL_CHOICE } from "./llm";
 import type { Emit, Role } from "./types";
 
 /* The whole agent loop. No framework: tools, a submit tool, budgets, and events. */
@@ -32,6 +32,45 @@ const toParams = (s: z.ZodType) => {
  */
 const WRAP_UP = "Your step, token or time budget is spent. Call submit now with your best answer, and don't call any other tool. Say in the answer what you couldn't check.";
 
+/*
+ * Prompt caching. Every step resends the conversation, so the model re-reads a prefix it has already
+ * seen; a cache_control marker lets Claude bill that prefix as a cache read (about a tenth of normal
+ * input) instead of fresh input. Two markers, added to a per-request copy so the stored history never
+ * changes (moving markers is allowed under preserved thinking; editing messages isn't):
+ *   1. the system prompt: identical across every call of an agent type, so later investigators and
+ *      critic checks read what the first one wrote;
+ *   2. the newest message, only for agents that loop: each step's request reads the previous step's
+ *      prefix and writes the new tail. One- or two-call agents skip it: a cache write costs ~25% more
+ *      than normal input and nothing would read it back.
+ * LiteLLM turns these into Anthropic cache_control blocks (message-level for system and tool
+ * messages, part-level for user text).
+ */
+const EPHEMERAL = { type: "ephemeral" } as const;
+// cache_control is a LiteLLM/Anthropic extension the OpenAI SDK types don't include, hence the casts.
+const marked = (m: object) => m as unknown as Msg;
+function withCacheMarkers(messages: Msg[], tail: boolean): Msg[] {
+  const out = messages.slice();
+  out[0] = marked({ ...out[0], cache_control: EPHEMERAL });
+  const i = out.length - 1;
+  if (tail && i > 0) {
+    const m = out[i];
+    if (m.role === "user" && typeof m.content === "string") {
+      out[i] = marked({ ...m, content: [{ type: "text", text: m.content, cache_control: EPHEMERAL }] });
+    } else if (m.role === "tool") {
+      out[i] = marked({ ...m, cache_control: EPHEMERAL });
+    }
+  }
+  return out;
+}
+
+/** Cache reads and writes as LiteLLM reports them (OpenAI-style details, or Anthropic's own fields). */
+function cacheUsage(u: unknown): { read: number; written: number } {
+  const x = (u ?? {}) as Record<string, unknown> & { prompt_tokens_details?: Record<string, number> };
+  const read = Number(x.prompt_tokens_details?.cached_tokens ?? x.cache_read_input_tokens ?? 0) || 0;
+  const written = Number(x.cache_creation_input_tokens ?? x.prompt_tokens_details?.cache_creation_tokens ?? 0) || 0;
+  return { read, written };
+}
+
 let runSeq = 0;
 export const newRunId = (role: Role) => `${role}-${++runSeq}-${Date.now().toString(36)}`;
 
@@ -51,7 +90,8 @@ export async function runAgent<T>(o: {
   /** No model call may run past this: each call's timeout shrinks to fit, and none starts with under 3 s left. */
   hardDeadline?: number;
   summarize?: (out: T) => string;
-  onTokens?: (n: number) => void;
+  /** Called per step with total tokens and the input tokens read from the prompt cache. */
+  onTokens?: (total: number, cachedRead: number) => void;
 }): Promise<T> {
   const run = newRunId(o.role);
   const submit: Tool = { name: "submit", description: "Submit your final answer. Call this exactly once, when you are done.", schema: o.output, run: async (a) => a };
@@ -67,6 +107,8 @@ export async function runAgent<T>(o: {
   const maxSteps = o.maxSteps ?? 8;
   const budget = o.tokenBudget ?? 40_000;
   let used = 0;
+  let cached = 0;
+  const cacheTail = maxSteps > 2; // only agents that loop re-read their own growing conversation
   o.emit({ type: "agent_start", run, role: o.role, label: o.label, budget });
 
   try {
@@ -83,16 +125,18 @@ export async function runAgent<T>(o: {
       const res = await llm().chat.completions.create(
         {
           model: o.model,
-          messages,
+          messages: PROMPT_CACHE() ? withCacheMarkers(messages, cacheTail) : messages,
           tools: specs, // same list every step
           tool_choice: TOOL_CHOICE(),
         },
         // A retry only when there's time for one; never past the hard deadline.
         { timeout: Math.min(90_000, left), maxRetries: left > 60_000 ? 1 : 0 }
       );
-      used += res.usage?.prompt_tokens ?? 0;
-      o.onTokens?.(res.usage?.total_tokens ?? 0);
-      o.emit({ type: "usage", run, used, budget });
+      used += res.usage?.prompt_tokens ?? 0; // full context size, cached or not: the budget bounds context growth
+      const c = cacheUsage(res.usage);
+      cached += c.read;
+      o.onTokens?.(res.usage?.total_tokens ?? 0, c.read);
+      o.emit({ type: "usage", run, used, budget, cached });
       const msg = res.choices[0]?.message;
       if (!msg) throw new Error("The model returned no message");
       messages.push(msg);

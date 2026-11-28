@@ -17,7 +17,7 @@ export type ReportDoc = {
   commitUrl: string | null;
   generated: string;
   partial: boolean;
-  stats: { minutes: string; tokens: string; verified: number; answered: number; asked: number };
+  stats: { minutes: string; tokens: string; cached: string | null; verified: number; answered: number; asked: number };
   assessment: null | {
     risk: Level;
     riskLabel: string;
@@ -113,6 +113,7 @@ export function buildReportDoc(r: Report, now = new Date()): ReportDoc {
     stats: {
       minutes: (r.durationMs / 60_000).toFixed(1),
       tokens: r.tokens.toLocaleString("en-US"),
+      cached: r.cachedTokens ? r.cachedTokens.toLocaleString("en-US") : null,
       verified: r.answers.filter((x) => x.status === "verified").length,
       answered,
       asked: r.questions.length,

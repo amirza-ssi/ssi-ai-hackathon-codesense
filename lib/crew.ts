@@ -29,7 +29,11 @@ export async function runCrew(url: string, emit: Emit): Promise<Report> {
   const elapsed = () => Date.now() - started;
   let deadlineHit = false;
   let tokens = 0;
-  const addTokens = (n: number) => (tokens += n);
+  let cachedTokens = 0;
+  const addTokens = (n: number, cachedRead: number) => {
+    tokens += n;
+    cachedTokens += cachedRead;
+  };
   const ctx: Ctx = { emit, deadline: started + PHASES.wrapInvestigation, hardDeadline: started + PHASES.endInvestigation, addTokens };
   const planCtx: Ctx = { emit, deadline: started + PHASES.wrapPlanner, hardDeadline: started + PHASES.hardStop, addTokens };
   const log: LogEntry[] = [];
@@ -220,6 +224,7 @@ export async function runCrew(url: string, emit: Emit): Promise<Report> {
     partial,
     durationMs: Date.now() - started,
     tokens,
+    cachedTokens,
   };
   rep.done(partial ? "Partial report" : "Report ready");
   emit({ type: "report", report });

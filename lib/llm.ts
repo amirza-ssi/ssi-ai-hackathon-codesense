@@ -29,5 +29,9 @@ export const MODEL_FAST = () => process.env.MODEL_FAST || "claude-haiku-5-5";
 export const MODEL_SMART = () => process.env.MODEL_SMART || "claude-sonnet-5-5";
 // "auto" by default: Claude Sonnet 5.5 (and Opus 5.5 / Fable 5.1+) reject forced tool choice with a 400.
 // The loop nudges a model that answers in text instead, so "auto" is safe on every model.
+// Anthropic prompt caching through LiteLLM (cache_control markers). On by default; set PROMPT_CACHE=off
+// for a proxy or a non-Claude model that rejects the field.
+export const PROMPT_CACHE = () => process.env.PROMPT_CACHE !== "off";
+
 export const TOOL_CHOICE = (): "required" | "auto" =>
   process.env.TOOL_CHOICE === "required" ? "required" : "auto";

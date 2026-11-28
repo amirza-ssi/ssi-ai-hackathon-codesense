@@ -216,6 +216,8 @@ export type Report = {
   partial: boolean;
   durationMs: number;
   tokens: number;
+  /** Input tokens served from the prompt cache across the run. */
+  cachedTokens?: number;
 };
 
 /* ---------- Stream events ---------- */
@@ -225,7 +227,7 @@ export type CrewEvent =
   | { type: "facts"; facts: Facts }
   | { type: "agent_start"; run: string; role: Role; label: string; budget: number }
   | { type: "tool_call"; run: string; tool: string; args: unknown }
-  | { type: "usage"; run: string; used: number; budget: number }
+  | { type: "usage"; run: string; used: number; budget: number; cached?: number }
   | { type: "agent_done"; run: string; summary: string }
   | { type: "agent_error"; run: string; message: string }
   | { type: "plan"; questions: Question[] }

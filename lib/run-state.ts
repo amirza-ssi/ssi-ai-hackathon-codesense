@@ -12,6 +12,7 @@ export type RunCard = {
   end?: number;
   used: number;
   budget: number;
+  cached: number;
   tools: { tool: string; args: unknown }[];
   summary?: string;
 };
@@ -76,14 +77,14 @@ export function runReducer(s: RunState, a: RunAction): RunState {
       n.status = null;
       break;
     case "agent_start":
-      n.cards = { ...n.cards, [e.run]: { run: e.run, role: e.role, label: e.label, status: "running", start: e.t, used: 0, budget: e.budget, tools: [] } };
+      n.cards = { ...n.cards, [e.run]: { run: e.run, role: e.role, label: e.label, status: "running", start: e.t, used: 0, budget: e.budget, cached: 0, tools: [] } };
       n.order = [...n.order, e.run];
       break;
     case "tool_call":
       card(e.run, { tools: [...(n.cards[e.run]?.tools ?? []), { tool: e.tool, args: e.args }] });
       break;
     case "usage":
-      card(e.run, { used: e.used, budget: e.budget });
+      card(e.run, { used: e.used, budget: e.budget, cached: e.cached ?? 0 });
       break;
     case "agent_done":
       card(e.run, { status: n.cards[e.run]?.status === "redo" ? "redo" : "done", end: e.t, summary: e.summary });

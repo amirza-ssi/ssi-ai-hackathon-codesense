@@ -40,6 +40,15 @@ The whole flow fits in a few files:
 
 The UI uses the CodeSense design system: tokens in `app/globals.css`, components in `components/ui.tsx`.
 
+## Prompt caching
+
+Each agent step resends the conversation, so the model keeps re-reading a prefix it has already seen. `lib/agent.ts` adds Anthropic `cache_control` markers (LiteLLM passes them through) so that prefix is billed as a cache read, about a tenth of normal input:
+
+- on the system prompt of every call, which is identical across all investigators and all critic checks;
+- on the newest message, only for agents that loop (investigators, Auditor, Planner): one- and two-call agents would pay the cache-write premium without reading it back.
+
+Markers go on a per-request copy, so the stored conversation stays append-only. The timeline shows each agent's cached tokens and the report shows the run total. Set `PROMPT_CACHE=off` if your proxy or model rejects the field.
+
 ## Exporting a report
 
 The report header has **Export Markdown** and **Export PDF**, for complete and partial reports alike. Both render from one structure (`lib/report-doc.ts`), so they always match: summary, top risks, dependency advisories, the modernization plan, the onboarding Q&A with its citations and absence searches, and the verification log. Citations link to the exact lines at the commit.
@@ -64,6 +73,7 @@ Open http://localhost:3000. The assessment page opens on a recorded run; **Run l
 | `LITELLM_BASE_URL` | LiteLLM proxy URL |
 | `MODEL_FAST` | Investigators, auditor (recommended: Claude Haiku 5.5) |
 | `MODEL_SMART` | Lead, critic, planner (recommended: Claude Sonnet 5.5) |
+| `PROMPT_CACHE` | `on` (default) adds Anthropic prompt-caching markers through LiteLLM; `off` for a proxy or model that rejects them |
 | `TOOL_CHOICE` | `auto` (default); `required` only for models that accept forced tool use |
 | `GITHUB_TOKEN` | Optional; fine-grained, public repos read-only |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared store for the report cache and run limits (set by the Vercel Marketplace Upstash integration) |

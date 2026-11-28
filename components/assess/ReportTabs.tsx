@@ -172,7 +172,7 @@ function AssessmentPanel({ state }: { state: RunState }) {
         </ul>
       </div>
       <p className="tnum m-0 border-t border-line pt-4 text-[13px] leading-5 text-slate">
-        {(r.durationMs / 1000).toFixed(0)} s · {r.tokens.toLocaleString("en-US")} tokens · {r.answers.filter((x) => x.status === "verified").length} of {r.answers.length} answers verified
+        {(r.durationMs / 1000).toFixed(0)} s · {r.tokens.toLocaleString("en-US")} tokens{r.cachedTokens ? ` (${r.cachedTokens.toLocaleString("en-US")} from cache)` : ""} · {r.answers.filter((x) => x.status === "verified").length} of {r.answers.length} answers verified
       </p>
     </div>
   );

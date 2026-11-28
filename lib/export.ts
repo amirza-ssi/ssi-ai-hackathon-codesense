@@ -29,7 +29,7 @@ export function renderMarkdown(d: ReportDoc): string {
   } else {
     out.push("## Summary", "", "_The run stopped before the planner finished, so there is no risk rating. The answers that did finish are below._", "");
   }
-  out.push(`_${d.stats.verified} of ${d.stats.answered} answers verified · ${d.stats.asked} questions asked · ${d.stats.minutes} min · ${d.stats.tokens} tokens_`, "");
+  out.push(`_${d.stats.verified} of ${d.stats.answered} answers verified · ${d.stats.asked} questions asked · ${d.stats.minutes} min · ${d.stats.tokens} tokens${d.stats.cached ? ` (${d.stats.cached} from cache)` : ""}_`, "");
 
   out.push("## Dependency advisories", "");
   if (d.findings.length) {

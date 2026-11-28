@@ -208,7 +208,7 @@ export function ReportPdf({ d }: { d: ReportDoc }) {
         )}
 
         <Text style={[s.small, { marginTop: 10 }]}>
-          {d.stats.verified} of {d.stats.answered} answers verified · {d.stats.asked} questions asked · {d.stats.minutes} min · {d.stats.tokens} tokens
+          {d.stats.verified} of {d.stats.answered} answers verified · {d.stats.asked} questions asked · {d.stats.minutes} min · {d.stats.tokens} tokens{d.stats.cached ? ` (${d.stats.cached} from cache)` : ""}
         </Text>
 
         {a && (

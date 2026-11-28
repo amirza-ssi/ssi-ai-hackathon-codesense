@@ -121,6 +121,8 @@ export function AgentCard(props: {
   elapsed?: string;
   tokensUsed?: number;
   tokenBudget?: number;
+  /** Input tokens read from the prompt cache. */
+  tokensCached?: number;
   children?: ReactNode;
 }) {
   const { role, status } = props;
@@ -128,7 +130,7 @@ export function AgentCard(props: {
   const budget = props.tokenBudget ?? 0;
   const isCode = role === "prepass" || role === "report" || budget === 0;
   const pct = budget ? Math.min(100, Math.round((used / budget) * 100)) : 0;
-  const meta = [props.elapsed, isCode ? "plain code, no model" : `${used.toLocaleString("en-US")} / ${budget.toLocaleString("en-US")} tokens`].filter(Boolean);
+  const meta = [props.elapsed, isCode ? "plain code, no model" : `${used.toLocaleString("en-US")} / ${budget.toLocaleString("en-US")} tokens`, !isCode && props.tokensCached ? `${props.tokensCached.toLocaleString("en-US")} cached` : ""].filter(Boolean);
   return (
     <article className={cx("cs-agent", `cs-agent-${role}`, status === "running" && "is-active")}>
       <header className="cs-agent-head">

@@ -21,7 +21,7 @@ export function Timeline({ state }: { state: RunState }) {
     <ol aria-label="Agent timeline" className="m-0 flex list-none flex-col gap-3 p-0">
       {cards.map((c) => (
         <li key={c.run}>
-          <AgentCard role={c.role} name={c.label} status={c.status} elapsed={fmtElapsed((c.end ?? state.clock) - c.start)} tokensUsed={c.used} tokenBudget={c.budget}>
+          <AgentCard role={c.role} name={c.label} status={c.status} elapsed={fmtElapsed((c.end ?? state.clock) - c.start)} tokensUsed={c.used} tokenBudget={c.budget} tokensCached={c.cached}>
             {(c.summary || c.tools.length > 0) && (
               <>
                 {c.summary && <p className={`m-0 ${c.status === "failed" ? "text-critical" : "text-ink"}`}>{c.summary}</p>}
