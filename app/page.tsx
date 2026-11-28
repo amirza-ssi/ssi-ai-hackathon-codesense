@@ -44,11 +44,11 @@ const WHY = [
 ];
 
 const STEPS = [
-  { letter: "L", color: "var(--agent-lead)", title: "1. Lead", body: "Plans the questions a takeover team would ask, and decides when the work is done." },
-  { letter: "I", color: "var(--agent-investigators)", title: "2. Investigators", body: "Answer one question each, in parallel, searching the code and citing the lines." },
-  { letter: "A", color: "var(--agent-auditor)", title: "3. Auditor", body: "Checks dependencies against public advisories, then asks an investigator whether each one is used." },
-  { letter: "C", color: "var(--agent-critic)", title: "4. Critic", body: "Rejects answers the cited lines don't support, finds gaps and challenges the plan." },
-  { letter: "P", color: "var(--agent-planner)", title: "5. Planner", body: "Turns verified findings into a risk rating, an effort range and a phased plan." },
+  { anchor: "lead", letter: "L", color: "var(--agent-lead)", title: "1. Lead", body: "Plans the questions a takeover team would ask, and decides when the work is done." },
+  { anchor: "investigators", letter: "I", color: "var(--agent-investigators)", title: "2. Investigators", body: "Answer one question each, in parallel, searching the code and citing the lines." },
+  { anchor: "auditor", letter: "A", color: "var(--agent-auditor)", title: "3. Auditor", body: "Checks dependencies against public advisories, then asks an investigator whether each one is used." },
+  { anchor: "critic", letter: "C", color: "var(--agent-critic)", title: "4. Critic", body: "Rejects answers the cited lines don't support, finds gaps and challenges the plan." },
+  { anchor: "planner", letter: "P", color: "var(--agent-planner)", title: "5. Planner", body: "Turns verified findings into a risk rating, an effort range and a phased plan." },
 ];
 
 const WHO = [
@@ -210,12 +210,18 @@ export default function Home() {
           </div>
           <ol className="m-0 flex list-none flex-wrap gap-6 p-0">
             {STEPS.map((s) => (
-              <li key={s.title} className="flex min-w-0 flex-[1_1_190px] flex-col gap-2.5">
-                <span aria-hidden="true" className="inline-flex size-8 items-center justify-center rounded-full text-sm font-semibold" style={{ background: s.color, color: "var(--on-agent)" }}>
-                  {s.letter}
-                </span>
-                <h3 className="m-0 text-[17px] font-semibold leading-[26px]">{s.title}</h3>
-                <p className="m-0 text-slate">{s.body}</p>
+              <li key={s.title} className="flex min-w-0 flex-[1_1_190px]">
+                <Link
+                  href={`/how-it-works#${s.anchor}`}
+                  className="group flex w-full flex-col gap-2.5 rounded-xl border border-line bg-surface p-4 text-ink no-underline hover:border-signal"
+                >
+                  <span aria-hidden="true" className="inline-flex size-8 items-center justify-center rounded-full text-sm font-semibold" style={{ background: s.color, color: "var(--on-agent)" }}>
+                    {s.letter}
+                  </span>
+                  <h3 className="m-0 text-[17px] font-semibold leading-[26px] text-ink">{s.title}</h3>
+                  <p className="m-0 flex-1 text-slate">{s.body}</p>
+                  <span className="text-[13px] font-semibold text-signal-deep group-hover:underline">How it works →</span>
+                </Link>
               </li>
             ))}
           </ol>

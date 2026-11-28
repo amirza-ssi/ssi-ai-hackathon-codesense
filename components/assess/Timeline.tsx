@@ -3,7 +3,7 @@
 import { AgentCard } from "@/components/ui";
 import { fmtElapsed, type RunState } from "@/lib/run-state";
 
-const fmtArgs = (tool: string, args: unknown) => {
+export const fmtArgs = (tool: string, args: unknown) => {
   const a = (args ?? {}) as Record<string, unknown>;
   if (tool === "search") return `search "${a.pattern}"${a.pathGlob ? ` in ${a.pathGlob}` : ""}`;
   if (tool === "readLines") return `readLines ${a.path} ${a.from}–${a.to}`;

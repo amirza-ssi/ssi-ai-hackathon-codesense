@@ -7,6 +7,7 @@ import { initialRunState, isRunning, runReducer } from "@/lib/run-state";
 import { sampleEvents } from "@/lib/sample-run";
 import type { TimedEvent } from "@/lib/types";
 import { FlowStrip } from "./FlowStrip";
+import { ExplainPanel } from "./ExplainPanel";
 import { Timeline } from "./Timeline";
 import { download } from "@/lib/download";
 import { ReportTabs } from "./ReportTabs";
@@ -39,6 +40,8 @@ export function AssessApp() {
   const [mode, setMode] = useState<Mode | null>(null);
   const [url, setUrl] = useState(initialRepo);
   const stop = useRef<() => void>(() => {});
+  const [explainOpen, setExplainOpen] = useState(false);
+  const closeExplain = useCallback(() => setExplainOpen(false), []);
   const running = isRunning(state);
 
   const replay = useCallback(async () => {
@@ -175,9 +178,10 @@ export function AssessApp() {
         </p>
       )}
 
+      <ExplainPanel open={explainOpen} onClose={closeExplain} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          <FlowStrip state={state} />
+          <FlowStrip state={state} onExplain={() => setExplainOpen((o) => !o)} explainOpen={explainOpen} />
           <Timeline state={state} />
         </div>
         <div className="min-w-0">

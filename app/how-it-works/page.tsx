@@ -47,13 +47,13 @@ const STEPS = [
   },
 ];
 
-const AGENTS: { letter: string; color: string; code?: boolean; name: string; model: string; job: string; tools: string; budget: string }[] = [
-  { letter: "P", color: "var(--agent-code)", code: true, name: "Prepass", model: "None (plain code)", job: "Facts about the repo: stack, entry points, tests, CI, dependencies.", tools: "In-memory file index", budget: "Seconds" },
-  { letter: "L", color: "var(--agent-lead)", name: "Lead", model: "Smart", job: "Plans 5–8 takeover questions; replans once from the Critic's gaps.", tools: "None: it reasons over the facts", budget: "2 steps · 20k tokens (replan 25k)" },
-  { letter: "I", color: "var(--agent-investigators)", name: "Investigators", model: "Fast", job: "Answer one question each, with cited line ranges and a confidence.", tools: "search · findFiles · readLines · listDir (read-only)", budget: "8 steps · 40k tokens each, 3 in flight" },
-  { letter: "A", color: "var(--agent-auditor)", name: "Auditor", model: "Fast", job: "Matches dependencies to advisories and sends up to 5 serious ones to be traced.", tools: "OSV.dev records · deps.dev latest versions", budget: "10 steps · 40k tokens" },
-  { letter: "C", color: "var(--agent-critic)", name: "Critic", model: "Smart (a different model from the investigators)", job: "Checks each answer, finds up to 6 gaps, reviews the plan.", tools: "None: the system hands it the cited lines", budget: "2 steps per check · 15–30k tokens" },
-  { letter: "P", color: "var(--agent-planner)", name: "Planner", model: "Smart", job: "Risk rating, effort range, top risks and a three-phase plan.", tools: "endoflife.date · deps.dev", budget: "6 steps · 50k tokens" },
+const AGENTS: { id: string; letter: string; color: string; code?: boolean; name: string; model: string; job: string; tools: string; budget: string }[] = [
+  { id: "prepass", letter: "P", color: "var(--agent-code)", code: true, name: "Prepass", model: "None (plain code)", job: "Facts about the repo: stack, entry points, tests, CI, dependencies.", tools: "In-memory file index", budget: "Seconds" },
+  { id: "lead", letter: "L", color: "var(--agent-lead)", name: "Lead", model: "Smart", job: "Plans 5–8 takeover questions; replans once from the Critic's gaps.", tools: "None: it reasons over the facts", budget: "2 steps · 20k tokens (replan 25k)" },
+  { id: "investigators", letter: "I", color: "var(--agent-investigators)", name: "Investigators", model: "Fast", job: "Answer one question each, with cited line ranges and a confidence.", tools: "search · findFiles · readLines · listDir (read-only)", budget: "8 steps · 40k tokens each, 3 in flight" },
+  { id: "auditor", letter: "A", color: "var(--agent-auditor)", name: "Auditor", model: "Fast", job: "Matches dependencies to advisories and sends up to 5 serious ones to be traced.", tools: "OSV.dev records · deps.dev latest versions", budget: "10 steps · 40k tokens" },
+  { id: "critic", letter: "C", color: "var(--agent-critic)", name: "Critic", model: "Smart (a different model from the investigators)", job: "Checks each answer, finds up to 6 gaps, reviews the plan.", tools: "None: the system hands it the cited lines", budget: "2 steps per check · 15–30k tokens" },
+  { id: "planner", letter: "P", color: "var(--agent-planner)", name: "Planner", model: "Smart", job: "Risk rating, effort range, top risks and a three-phase plan.", tools: "endoflife.date · deps.dev", budget: "6 steps · 50k tokens" },
 ];
 
 const RULES = [
@@ -105,7 +105,7 @@ export default function HowItWorks() {
           </figure>
         </section>
 
-        <section aria-labelledby="run-title" className="mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-16 sm:px-8">
+        <section id="run" aria-labelledby="run-title" className="scroll-mt-8 mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-16 sm:px-8">
           <h2 id="run-title" className="m-0 text-[30px] font-semibold leading-[38px] tracking-[-0.01em]">A run, step by step</h2>
           <ol className="m-0 flex list-none flex-col p-0">
             {STEPS.map((s, i) => (
@@ -133,7 +133,7 @@ export default function HowItWorks() {
             </div>
             <ul className="m-0 grid list-none grid-cols-1 gap-6 p-0 md:grid-cols-2 lg:grid-cols-3">
               {AGENTS.map((a) => (
-                <li key={a.name} className={`flex flex-col gap-3 rounded-xl border border-line bg-paper p-6 ${a.code ? "border-dashed" : ""}`}>
+                <li key={a.name} id={a.id} className={`anchor-target flex scroll-mt-24 flex-col gap-3 rounded-xl border border-line bg-paper p-6 ${a.code ? "border-dashed" : ""}`}>
                   <div className="flex items-center gap-3">
                     <span
                       aria-hidden="true"
@@ -159,7 +159,7 @@ export default function HowItWorks() {
           </div>
         </section>
 
-        <section aria-labelledby="rules-title" className="mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-16 sm:px-8">
+        <section id="rules" aria-labelledby="rules-title" className="scroll-mt-8 mx-auto flex max-w-[1200px] flex-col gap-8 px-4 py-16 sm:px-8">
           <div className="flex max-w-[680px] flex-col gap-3">
             <h2 id="rules-title" className="m-0 text-[30px] font-semibold leading-[38px] tracking-[-0.01em]">Why it always finishes</h2>
             <p className="m-0 text-[17px] leading-7 text-slate">Every loop has a limit, so a run can&apos;t spin or drain the budget.</p>
