@@ -8,7 +8,8 @@ import { sampleEvents } from "@/lib/sample-run";
 import type { TimedEvent } from "@/lib/types";
 import { FlowStrip } from "./FlowStrip";
 import { Timeline } from "./Timeline";
-import { download, ReportTabs } from "./ReportTabs";
+import { download } from "@/lib/download";
+import { ReportTabs } from "./ReportTabs";
 
 const SPEED = 4;
 const SAMPLES = [

@@ -2,10 +2,10 @@
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { Button, Chip, Citations, RiskChip } from "@/components/ui";
+import { Chip, Citations, RiskChip } from "@/components/ui";
 import type { RunState } from "@/lib/run-state";
 import type { Answer, Finding, LogEntry, PlanItem, Report, RepoRef } from "@/lib/types";
-import { toMarkdown } from "@/lib/export";
+import { ExportButtons } from "./ExportButtons";
 
 const TABS = ["Takeover assessment", "Onboarding Q&A", "Risks", "Modernization plan", "Verification log"] as const;
 type Tab = (typeof TABS)[number];
@@ -34,6 +34,12 @@ export function ReportTabs({ state }: { state: RunState }) {
 
   return (
     <section aria-label="Report" className="flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-surface">
+      {report && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 pt-4 pb-3 sm:px-6">
+          <span className="text-[13px] font-semibold leading-5 text-slate">{report.partial ? "Partial report ready" : "Report ready"}</span>
+          <ExportButtons report={report} />
+        </div>
+      )}
       <div role="tablist" aria-label="Report sections" className="flex gap-1 overflow-x-auto border-b border-line px-2 pt-2">
         {TABS.map((t, i) => (
           <button
@@ -164,12 +170,9 @@ function AssessmentPanel({ state }: { state: RunState }) {
           ))}
         </ul>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-        <span className="tnum text-[13px] leading-5 text-slate">
-          {(r.durationMs / 1000).toFixed(0)} s · {r.tokens.toLocaleString("en-US")} tokens · {r.answers.filter((x) => x.status === "verified").length} of {r.answers.length} answers verified
-        </span>
-        <Button onClick={() => download(`codesense-${r.repo.name}-${r.repo.sha.slice(0, 7)}.md`, toMarkdown(r), "text/markdown")}>Export Markdown</Button>
-      </div>
+      <p className="tnum m-0 border-t border-line pt-4 text-[13px] leading-5 text-slate">
+        {(r.durationMs / 1000).toFixed(0)} s · {r.tokens.toLocaleString("en-US")} tokens · {r.answers.filter((x) => x.status === "verified").length} of {r.answers.length} answers verified
+      </p>
     </div>
   );
 }
@@ -288,15 +291,6 @@ function LogPanel({ log }: { log: LogEntry[] }) {
       ))}
     </ol>
   );
-}
-
-export function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export type { Report };

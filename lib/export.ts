@@ -1,43 +1,78 @@
-import { permalink } from "./permalink";
-import type { Evidence, PlanItem, Report } from "./types";
+import { buildReportDoc, type Cite, type ReportDoc } from "./report-doc";
+import type { Report } from "./types";
 
-/* The assessment as Markdown, for a client email. */
+/* The report as Markdown, for a client email, a ticket or a wiki page. */
+
+const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n+/g, " ");
+const link = (c: Cite) => (c.href ? `[\`${c.label}\`](${c.href})` : `\`${c.label}\``);
+const links = (cs: Cite[]) => cs.map(link).join(", ");
+
 export function toMarkdown(r: Report): string {
-  const cite = (e: Evidence) => {
-    const label = `${e.path}:${e.startLine}${e.endLine !== e.startLine ? `–${e.endLine}` : ""}`;
-    const href = permalink(r.repo, e.path, e.startLine, e.endLine);
-    return href ? `[\`${label}\`](${href})` : `\`${label}\``;
-  };
-  const cites = (ev: Evidence[]) => (ev.length ? ev.map(cite).join(", ") : "_unverified_");
-  const out: string[] = [`# Takeover assessment: ${r.repo.path}`, "", `Commit \`${r.repo.sha.slice(0, 7)}\` · ${new Date().toISOString().slice(0, 10)}${r.partial ? " · **partial report**" : ""}`, ""];
-  const a = r.assessment;
+  return renderMarkdown(buildReportDoc(r));
+}
+
+export function renderMarkdown(d: ReportDoc): string {
+  const out: string[] = [];
+  const commit = d.commitUrl ? `[\`${d.commit}\`](${d.commitUrl})` : `\`${d.commit}\``;
+  out.push(`# Takeover assessment: ${d.repoLabel}`, "");
+  out.push(`[${d.repoUrl}](${d.repoUrl}) · commit ${commit} · generated ${d.generated} by CodeSense`, "");
+  if (d.partial) out.push("> **Partial report.** The run stopped before every step finished. What's here was checked; what's missing is listed in the verification log.", "");
+
+  const a = d.assessment;
   if (a) {
-    out.push(
-      `**Risk:** ${a.risk} · **Effort:** ${a.effortWeeks.min}–${a.effortWeeks.max} person-weeks (${a.assumptions})`,
-      "",
-      `**Recommendation:** ${a.recommendation}`,
-      "",
-      "## Top risks",
-      ...a.topRisks.map((t) => `- **${t.severity}** ${t.title} (${cites(t.evidence)})`),
-      ""
-    );
+    out.push("## Summary", "");
+    out.push(`| Risk | Effort | Recommendation |`, `| --- | --- | --- |`);
+    out.push(`| **${a.riskLabel}** | ${a.effort}<br>_${cell(a.assumptions)}_ | ${cell(a.recommendation)} |`, "");
+    out.push("### Top risks", "");
+    for (const t of a.topRisks) out.push(`- **${t.levelLabel}:** ${t.title}${t.cites.length ? ` (${links(t.cites)})` : ""}`);
+    out.push("");
+  } else {
+    out.push("## Summary", "", "_The run stopped before the planner finished, so there is no risk rating. The answers that did finish are below._", "");
   }
-  if (r.findings.length) {
-    out.push("## Dependency advisories", "", "| Package | Advisories | Severity | Fixed in | Usage |", "| --- | --- | --- | --- | --- |");
-    for (const f of r.findings) out.push(`| ${f.package}@${f.version} | ${f.advisories.join(", ")} | ${f.severity} | ${f.fixedIn ?? "—"} | ${f.usage ?? "not traced"} |`);
+  out.push(`_${d.stats.verified} of ${d.stats.answered} answers verified · ${d.stats.asked} questions asked · ${d.stats.minutes} min · ${d.stats.tokens} tokens_`, "");
+
+  out.push("## Dependency advisories", "");
+  if (d.findings.length) {
+    out.push("| Package | Advisories | Severity | Fixed in | Used in code? |", "| --- | --- | --- | --- | --- |");
+    for (const f of d.findings) {
+      const pkg = `\`${f.pkg}\`${f.declared ? " _(declared, no lockfile)_" : ""}<br>${cell(f.summary)}`;
+      const usage = `${f.usageLabel}${f.cites.length ? `<br>${links(f.cites)}` : ""}`;
+      out.push(`| ${pkg} | ${f.advisories.map((x) => `[${x.label}](${x.href})`).join("<br>")} | ${f.severityLabel} | ${f.fixedIn}${f.latest ? ` (latest ${f.latest})` : ""} | ${usage} |`);
+    }
+    out.push("");
+  } else {
+    out.push(`_${d.findingsNote}_`, "");
+  }
+
+  if (d.phases) {
+    out.push("## Modernization plan", "");
+    for (const p of d.phases) {
+      out.push(`### ${p.title}`, "");
+      if (!p.items.length) out.push("- Nothing in this phase.");
+      for (const i of p.items) out.push(`- **${i.title}** (effort ${i.effort}, ${i.riskLabel.toLowerCase()}). ${i.why}${i.cites.length ? ` ${links(i.cites)}` : ""}`);
+      out.push("");
+    }
+  }
+
+  out.push("## Onboarding Q&A", "");
+  for (const q of d.qa) {
+    out.push(`### ${q.question}`, "");
+    out.push(`_${q.verified ? "Verified" : "Unverified"} · ${q.confidence} confidence${q.redone ? " · redone after critic review" : ""}_`, "");
+    out.push(q.answer.trim(), "");
+    if (q.criticNote) out.push(`> Critic: ${q.criticNote}`, "");
+    const ev: string[] = [];
+    if (q.cites.length) ev.push(`Evidence: ${links(q.cites)}`);
+    if (q.absence.length) ev.push(`Searched, no matches: ${q.absence.map((s) => `\`${s}\``).join(", ")}`);
+    if (!ev.length) ev.push("_No evidence cited._");
+    out.push(ev.join(" · "), "");
+  }
+
+  if (d.log.length) {
+    out.push("## Verification log", "", "| Time | Event | Detail |", "| --- | --- | --- |");
+    for (const l of d.log) out.push(`| ${l.at} | ${l.kind} | ${cell(l.detail)} |`);
     out.push("");
   }
-  if (r.phases) {
-    const phase = (title: string, items: PlanItem[]) => [`### ${title}`, ...(items.length ? items.map((i) => `- **${i.title}** (effort ${i.effort}, ${i.risk} risk). ${i.why} ${cites(i.evidence)}`) : ["- Nothing in this phase."]), ""];
-    out.push("## Modernization plan", "", ...phase("Quick wins", r.phases.quickWins), ...phase("Next quarter", r.phases.nextQuarter), ...phase("Big bets", r.phases.bigBets));
-  }
-  out.push("## Onboarding Q&A", "");
-  for (const q of r.questions) {
-    const ans = r.answers.find((x) => x.questionId === q.id);
-    if (!ans) continue;
-    const searched = ans.searches?.length ? ` · searched with no matches: ${ans.searches.map((s) => `\`${s.pattern}\``).join(", ")}` : "";
-    out.push(`### ${q.question}`, "", `_${ans.status}, ${ans.confidence} confidence_`, "", ans.answer, "", `Evidence: ${ans.evidence.length ? cites(ans.evidence) : "none cited"}${searched}`, "");
-  }
-  out.push("---", "CodeSense is a first pass that speeds engineers up, never a replacement for their review.");
+
+  out.push("---", "", `_${d.disclaimer}_`, "");
   return out.join("\n");
 }

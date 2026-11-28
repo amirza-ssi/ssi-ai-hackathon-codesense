@@ -40,6 +40,14 @@ The whole flow fits in a few files:
 
 The UI uses the CodeSense design system: tokens in `app/globals.css`, components in `components/ui.tsx`.
 
+## Exporting a report
+
+The report header has **Export Markdown** and **Export PDF**, for complete and partial reports alike. Both render from one structure (`lib/report-doc.ts`), so they always match: summary, top risks, dependency advisories, the modernization plan, the onboarding Q&A with its citations and absence searches, and the verification log. Citations link to the exact lines at the commit.
+
+- Markdown: `lib/export.ts`, GitHub-flavoured, ready for a ticket, wiki or email.
+- PDF: `lib/report-pdf.tsx`, built in the browser with `@react-pdf/renderer`, which loads only when someone exports. It embeds Inter and JetBrains Mono from `public/fonts` (SIL OFL, see the licenses there), so symbols and accented text render.
+- `package.json` pins `@react-pdf/font` to 4.1.2 with an override: newer releases bring a second copy of `pdfkit`, and the browser build then fails with "Standard font Helvetica is not registered".
+
 ## Run it locally
 
 ```bash
