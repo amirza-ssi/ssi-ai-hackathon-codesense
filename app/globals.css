@@ -1,26 +1,310 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap");
 @import "tailwindcss";
 
+/* CodeSense design system tokens (from the CodeSense design system, tokens.json v1).
+   Light is the primary theme; dark swaps paper to the Ink navy and lightens every foreground. */
+:root,
+[data-theme="light"] {
+  --paper: #f6f8fa;
+  --surface: #ffffff;
+  --ink: #0e1a2b;
+  --slate: #4a5568;
+  --muted: #64748b;
+  --line: #dde3ea;
+  --signal: #14b8a6;
+  --on-signal: #0e1a2b;
+  --signal-deep: #0f766e;
+  --signal-tint: #ccfbf1;
+  --signal-ring: #14b8a659;
+  --verified: #15803d;
+  --verified-tint: #dcfce7;
+  --warning: #b45309;
+  --warning-tint: #fef3c7;
+  --critical: #b91c1c;
+  --critical-tint: #fee2e2;
+  --agent-lead: var(--signal-deep);
+  --agent-investigators: #2563eb;
+  --agent-auditor: #7c3aed;
+  --agent-critic: #c026d3;
+  --agent-planner: var(--ink);
+  --agent-code: var(--muted);
+  --on-agent: #ffffff;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --paper: #0e1a2b;
+  --surface: #16243a;
+  --ink: #e7ecf3;
+  --slate: #9aa8ba;
+  --muted: #8494aa;
+  --line: #2a3a52;
+  --signal: #2dd4bf;
+  --on-signal: #0e1a2b;
+  --signal-deep: #2dd4bf;
+  --signal-tint: #134e4a;
+  --signal-ring: #2dd4bf59;
+  --verified: #4ade80;
+  --verified-tint: #14352a;
+  --warning: #fbbf24;
+  --warning-tint: #3a2c10;
+  --critical: #f87171;
+  --critical-tint: #3f1c22;
+  --agent-investigators: #60a5fa;
+  --agent-auditor: #a78bfa;
+  --agent-critic: #e879f9;
+  --on-agent: #0e1a2b;
+  color-scheme: dark;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-slate: var(--slate);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-signal: var(--signal);
+  --color-on-signal: var(--on-signal);
+  --color-signal-deep: var(--signal-deep);
+  --color-signal-tint: var(--signal-tint);
+  --color-verified: var(--verified);
+  --color-verified-tint: var(--verified-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-critical: var(--critical);
+  --color-critical-tint: var(--critical-tint);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 24px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+a {
+  color: var(--signal-deep);
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Components (ported from the design system's bundle.css) ---------- */
+
+/* Button */
+.cs-btn {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.cs-btn-primary {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--on-signal);
+}
+.cs-btn:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.cs-btn-primary:disabled {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+/* CitationChip */
+.cs-cite {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--signal-deep);
+  text-decoration: none;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.cs-cite:hover {
+  text-decoration: underline;
+}
+
+/* RiskChip */
+.cs-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  padding: 2px 12px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+.cs-chip-low { background: var(--verified-tint); color: var(--verified); }
+.cs-chip-medium { background: var(--warning-tint); color: var(--warning); }
+.cs-chip-high { background: var(--critical-tint); color: var(--critical); }
+.cs-chip-neutral { background: var(--paper); color: var(--slate); border: 1px solid var(--line); }
+
+/* AgentCard */
+.cs-agent {
+  box-sizing: border-box;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.cs-agent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cs-agent-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-agent);
+  background: var(--agent-lead);
+}
+.cs-agent-prepass .cs-agent-badge,
+.cs-agent-report .cs-agent-badge { background: var(--agent-code); }
+.cs-agent-lead .cs-agent-badge { background: var(--agent-lead); }
+.cs-agent-investigator .cs-agent-badge { background: var(--agent-investigators); }
+.cs-agent-auditor .cs-agent-badge { background: var(--agent-auditor); }
+.cs-agent-critic .cs-agent-badge { background: var(--agent-critic); }
+.cs-agent-planner .cs-agent-badge { background: var(--agent-planner); }
+.cs-agent-prepass,
+.cs-agent-report { border-style: dashed; }
+
+.cs-agent-name {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: 600;
+  min-width: 0;
+}
+.cs-agent-status {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--slate);
+}
+.cs-status-running { color: var(--signal-deep); }
+.cs-status-done { color: var(--verified); }
+.cs-status-redo { color: var(--warning); }
+.cs-status-failed { color: var(--critical); }
+
+.cs-agent-meta {
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--slate);
+  font-variant-numeric: tabular-nums;
+}
+.cs-agent-body {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.cs-budget {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--line);
+}
+.cs-budget > span {
+  display: block;
+  height: 100%;
+  background: var(--signal-deep);
+  transition: width 200ms ease-out;
+}
+
+.is-active .cs-agent-badge,
+.is-active-node {
+  animation: cs-pulse 1.2s ease-in-out infinite;
+}
+@keyframes cs-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--signal-ring); }
+  50% { box-shadow: 0 0 0 5px var(--signal-ring); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-active .cs-agent-badge,
+  .is-active-node { animation: none; box-shadow: 0 0 0 3px var(--signal-ring); }
+  .cs-budget > span { transition: none; }
+}
+
+/* Report prose (react-markdown output) */
+.cs-prose p { margin: 0 0 8px; }
+.cs-prose p:last-child { margin-bottom: 0; }
+.cs-prose ul, .cs-prose ol { margin: 0 0 8px; padding-left: 20px; }
+.cs-prose code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+  overflow-wrap: anywhere;
+}
+.cs-prose pre {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-x: auto;
+}
+.cs-prose pre code { border: 0; padding: 0; background: none; }
+
+.cs-code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0 0;
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--ink);
 }

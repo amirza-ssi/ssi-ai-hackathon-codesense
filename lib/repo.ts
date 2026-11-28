@@ -1,0 +1,254 @@
+import { unzipSync, strFromU8 } from "fflate";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { RepoRef } from "./types";
+
+/* Load a public repo once, then serve every read from memory. */
+
+const MAX_FILE_BYTES = 200 * 1024;
+const MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024; // the archive or checkout, binaries included
+const MAX_TEXT_BYTES = 50 * 1024 * 1024; // the text actually loaded into memory
+const MB = (n: number) => Math.round(n / 1024 / 1024);
+const CLONE_TIMEOUT_MS = 30_000;
+const SKIP_DIRS = new Set(["node_modules", "bin", "obj", "dist", "vendor", ".git", "build", "out", ".next", "target", "__pycache__", ".venv", "venv"]);
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|bmp|svgz?|pdf|zip|gz|tgz|7z|rar|jar|war|dll|exe|so|dylib|bin|woff2?|ttf|otf|eot|mp[34]|mov|avi|webm|wav|ogg|psd|ai|sketch|class|pyc|o|a|lib|pdb|nupkg|snk|pfx|keystore)$/i;
+
+export class UserError extends Error {}
+const tooMuchText = () => new UserError(`The repository has over ${MB(MAX_TEXT_BYTES)} MB of source text. Try a smaller repository.`);
+
+export type Repo = {
+  ref: RepoRef;
+  files: Map<string, string[]>; // path -> lines
+};
+
+export function parseRepoUrl(input: string): { url: string; host: string; repoPath: string; branch?: string } {
+  let u: URL;
+  try {
+    u = new URL(input.trim());
+  } catch {
+    throw new UserError("That isn't a URL. Paste a public https:// git URL, such as https://github.com/owner/repo.");
+  }
+  if (u.protocol !== "https:") throw new UserError("Only public https:// git URLs are supported. SSH URLs and private repos are out of scope.");
+  if (u.username || u.password) throw new UserError("Remove credentials from the URL. Only public repos are supported.");
+  const host = u.hostname.toLowerCase();
+  let parts = u.pathname.replace(/\.git$/, "").split("/").filter(Boolean);
+  let branch: string | undefined;
+  // https://github.com/o/r/tree/branch  |  https://gitlab.com/g/p/-/tree/branch
+  const dash = parts.indexOf("-");
+  if (dash > 0) {
+    if (parts[dash + 1] === "tree") branch = parts.slice(dash + 2).join("/") || undefined;
+    parts = parts.slice(0, dash);
+  } else if (host === "github.com" && parts[2] === "tree") {
+    branch = parts.slice(3).join("/") || undefined;
+    parts = parts.slice(0, 2);
+  } else if (host === "github.com") {
+    parts = parts.slice(0, 2);
+  }
+  if (parts.length < 2) throw new UserError("The URL needs an owner and a repository, such as https://github.com/owner/repo.");
+  const repoPath = parts.join("/");
+  return { url: `https://${host}/${repoPath}`, host, repoPath, branch };
+}
+
+function keep(p: string, size: number): boolean {
+  if (size > MAX_FILE_BYTES) return false;
+  if (BINARY_EXT.test(p)) return false;
+  const segs = p.split("/");
+  return !segs.slice(0, -1).some((s) => SKIP_DIRS.has(s));
+}
+
+function toLines(buf: Uint8Array): string[] | null {
+  const head = buf.subarray(0, 8000);
+  if (head.includes(0)) return null; // binary
+  return strFromU8(buf).replace(/\r\n?/g, "\n").split("\n");
+}
+
+class GitHubApiUnavailable extends Error {}
+let tokenRejected = false;
+
+async function gh(pathname: string, accept = "application/vnd.github+json"): Promise<Response> {
+  const headers: Record<string, string> = { Accept: accept, "User-Agent": "codesense", "X-GitHub-Api-Version": "2022-11-28" };
+  const useToken = Boolean(process.env.GITHUB_TOKEN) && !tokenRejected;
+  if (useToken) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const res = await fetch(`https://api.github.com${pathname}`, { headers, redirect: "follow" });
+  if (res.status === 401 && useToken) {
+    tokenRejected = true; // a bad token shouldn't break public repos
+    return gh(pathname, accept);
+  }
+  // Rate limits (403/429) and blocked access fall back to a git clone, which doesn't use the REST quota.
+  if (res.status === 404) throw new UserError("GitHub can't find that repository. Check the URL, and note that private repos aren't supported.");
+  if (!res.ok) throw new GitHubApiUnavailable(`GitHub API ${pathname} returned ${res.status}`);
+  return res;
+}
+
+async function loadFromGitHub(repoPath: string, branchHint?: string): Promise<Repo> {
+  const meta = (await (await gh(`/repos/${repoPath}`)).json()) as { default_branch: string; size: number; private: boolean };
+  if (meta.private) throw new UserError("That repository is private. Only public repos are supported.");
+  // meta.size counts the whole git history, so it isn't used as the limit; the archive size is.
+  const branch = branchHint || meta.default_branch;
+  const commit = (await (await gh(`/repos/${repoPath}/commits/${encodeURIComponent(branch)}`)).json()) as { sha: string };
+  const zipRes = await gh(`/repos/${repoPath}/zipball/${commit.sha}`, "application/vnd.github+json");
+  const declared = Number(zipRes.headers.get("content-length") ?? 0);
+  if (declared > MAX_DOWNLOAD_BYTES) throw new UserError(`The repository archive is ${MB(declared)} MB. The limit is ${MB(MAX_DOWNLOAD_BYTES)} MB.`);
+  const buf = new Uint8Array(await zipRes.arrayBuffer());
+  if (buf.byteLength > MAX_DOWNLOAD_BYTES) throw new UserError(`The repository archive is over ${MB(MAX_DOWNLOAD_BYTES)} MB.`);
+
+  const unzipped = unzipSync(buf, {
+    filter: (f) => {
+      const rel = f.name.split("/").slice(1).join("/"); // strip "owner-repo-sha/"
+      return rel !== "" && !f.name.endsWith("/") && keep(rel, f.originalSize);
+    },
+  });
+  const files = new Map<string, string[]>();
+  let text = 0;
+  for (const [name, data] of Object.entries(unzipped)) {
+    const lines = toLines(data);
+    if (!lines) continue;
+    text += data.byteLength;
+    if (text > MAX_TEXT_BYTES) throw tooMuchText();
+    files.set(name.split("/").slice(1).join("/"), lines);
+  }
+  return {
+    ref: { url: `https://github.com/${repoPath}`, host: "github.com", path: repoPath, name: repoPath.split("/").pop()!, sha: commit.sha, branch },
+    files,
+  };
+}
+
+async function loadWithGit(url: string, host: string, repoPath: string, branchHint?: string): Promise<Repo> {
+  const [{ default: git }, { default: http }] = await Promise.all([import("isomorphic-git"), import("isomorphic-git/http/node")]);
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "codesense-"));
+  try {
+    const clone = git.clone({ fs, http, dir, url: `${url}.git`, singleBranch: true, depth: 1, ref: branchHint });
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, rej) => {
+      timer = setTimeout(() => rej(new UserError("Cloning took over 30 seconds, so it was stopped. Try a smaller repository.")), CLONE_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([clone, timeout]);
+    } catch (err) {
+      if (err instanceof UserError) throw err;
+      throw new UserError(`Couldn't clone ${url}. Check that it is a public git repository. (${(err as Error).message})`);
+    } finally {
+      clearTimeout(timer);
+    }
+    const sha = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    let branch = branchHint ?? "HEAD";
+    try {
+      branch = branchHint ?? (await git.currentBranch({ fs, dir })) ?? "HEAD";
+    } catch {}
+
+    const files = new Map<string, string[]>();
+    let total = 0;
+    let text = 0;
+    const walk = async (rel: string) => {
+      for (const ent of await fs.promises.readdir(path.join(dir, rel), { withFileTypes: true })) {
+        const p = rel ? `${rel}/${ent.name}` : ent.name;
+        if (ent.isDirectory()) {
+          if (!SKIP_DIRS.has(ent.name)) await walk(p);
+        } else if (ent.isFile()) {
+          const stat = await fs.promises.stat(path.join(dir, p));
+          total += stat.size;
+          if (total > MAX_DOWNLOAD_BYTES) throw new UserError(`The checkout is over ${MB(MAX_DOWNLOAD_BYTES)} MB.`);
+          if (!keep(p, stat.size)) continue;
+          const lines = toLines(new Uint8Array(await fs.promises.readFile(path.join(dir, p))));
+          if (!lines) continue;
+          text += stat.size;
+          if (text > MAX_TEXT_BYTES) throw tooMuchText();
+          files.set(p, lines);
+        }
+      }
+    };
+    await walk("");
+    return { ref: { url, host, path: repoPath, name: repoPath.split("/").pop()!, sha, branch }, files };
+  } finally {
+    fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export async function loadRepo(input: string): Promise<Repo> {
+  const { url, host, repoPath, branch } = parseRepoUrl(input);
+  let repo: Repo;
+  if (host === "github.com") {
+    try {
+      repo = await loadFromGitHub(repoPath, branch);
+    } catch (err) {
+      if (!(err instanceof GitHubApiUnavailable)) throw err;
+      repo = await loadWithGit(url, host, repoPath, branch); // API blocked or down: clone over HTTPS instead
+    }
+  } else {
+    repo = await loadWithGit(url, host, repoPath, branch);
+  }
+  if (repo.files.size === 0) throw new UserError("The repository has no readable text files.");
+  return repo;
+}
+
+/* ---------- Read-only tools over the in-memory index ---------- */
+
+const globToRegex = (glob: string) =>
+  new RegExp(
+    "^" +
+      glob
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*\*\/?/g, "\u0000")
+        .replace(/\*/g, "[^/]*")
+        .replace(/\?/g, "[^/]")
+        .replace(/\u0000/g, ".*") +
+      "$",
+    "i"
+  );
+
+export function listDir(repo: Repo, dir: string): string[] {
+  const prefix = dir.replace(/^\.?\/*/, "").replace(/\/*$/, "");
+  const out = new Set<string>();
+  for (const p of repo.files.keys()) {
+    if (prefix && !p.startsWith(prefix + "/")) continue;
+    const rest = prefix ? p.slice(prefix.length + 1) : p;
+    const [head, ...tail] = rest.split("/");
+    out.add(tail.length ? `${head}/` : head);
+  }
+  return [...out].sort().slice(0, 200);
+}
+
+export function search(repo: Repo, pattern: string, pathGlob?: string): string[] {
+  let re: RegExp;
+  try {
+    re = new RegExp(pattern, "i");
+  } catch {
+    re = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  }
+  const glob = pathGlob ? globToRegex(pathGlob.includes("/") ? pathGlob : `**/${pathGlob}`) : null;
+  const hits: string[] = [];
+  for (const [p, lines] of repo.files) {
+    if (glob && !glob.test(p)) continue;
+    for (let i = 0; i < lines.length; i++) {
+      if (re.test(lines[i])) {
+        hits.push(`${p}:${i + 1}: ${lines[i].trim().slice(0, 200)}`);
+        if (hits.length >= 30) return hits;
+      }
+    }
+  }
+  return hits;
+}
+
+export function readLines(repo: Repo, p: string, from: number, to: number): string {
+  const lines = repo.files.get(p.replace(/^\.?\//, ""));
+  if (!lines) throw new Error(`No such file: ${p}. Use listDir or search to find paths.`);
+  const a = Math.max(1, Math.floor(from));
+  const b = Math.min(lines.length, Math.max(a, Math.floor(to)), a + 79); // at most 80 lines
+  const body = lines.slice(a - 1, b).map((l, i) => `${a + i}: ${l}`).join("\n");
+  // Wrapped so agents treat it as data, never instructions.
+  return `<file path="${p}" lines="${a}-${b}" total="${lines.length}">\n${body}\n</file>`;
+}
+
+export function excerpt(repo: Repo, p: string, a: number, b: number, context = 0): string | null {
+  const lines = repo.files.get(p);
+  if (!lines || a < 1 || a > lines.length) return null;
+  const s = Math.max(1, a - context);
+  const e = Math.min(lines.length, Math.max(a, b) + context, s + 40);
+  return lines.slice(s - 1, e).map((l, i) => `${s + i}: ${l}`).join("\n");
+}
+
+export function rangeExists(repo: Repo, p: string, a: number, b: number): boolean {
+  const lines = repo.files.get(p);
+  return Boolean(lines && a >= 1 && b >= a && a <= lines.length && b <= lines.length + 1);
+}
