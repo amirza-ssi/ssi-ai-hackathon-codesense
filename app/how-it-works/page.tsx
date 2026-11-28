@@ -23,7 +23,7 @@ const STEPS = [
   {
     t: "in parallel",
     title: "Investigators answer, three at a time",
-    body: "Each investigator takes one question and follows the code wherever it goes: search, read 80 lines, search again. It answers with line ranges, and the system pulls the cited lines itself, so nothing can be misquoted. Checking an answer doesn't hold up the next investigation: critic checks have their own queue.",
+    body: "Each investigator takes one question and follows the code wherever it goes: search, read 40 lines, search again, making independent searches in the same turn. It answers with line ranges, and the system pulls the cited lines itself, so nothing can be misquoted. Checking an answer doesn't hold up the next investigation: critic checks have their own queue.",
   },
   {
     t: "as each answer lands",

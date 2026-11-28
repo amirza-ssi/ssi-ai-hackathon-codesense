@@ -26,8 +26,8 @@ const toParams = (s: z.ZodType) => {
 /*
  * The conversation is append-only: no earlier message is edited and the tools list never changes.
  * Models with preserved thinking (Claude Sonnet 5.5, Haiku 5.5 and later) reject a request whose
- * earlier turns were edited, so tool results are kept small at the source (80-line reads,
- * 30 search hits, 6,000-character cap) instead of being shrunk afterwards, and the last step
+ * earlier turns were edited, so tool results are kept small at the source (40-line reads by
+ * default, 15 search matches, 6,000-character cap) instead of being shrunk afterwards, and the last step
  * asks for submit in an appended message instead of forcing it.
  */
 const WRAP_UP = "Your step, token or time budget is spent. Call submit now with your best answer, and don't call any other tool. Say in the answer what you couldn't check.";

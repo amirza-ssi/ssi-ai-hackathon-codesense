@@ -240,7 +240,18 @@ export function listDir(repo: Repo, dir: string): string[] {
   return [...out].sort().slice(0, 200);
 }
 
-export function search(repo: Repo, pattern: string, pathGlob?: string): string[] {
+export type SearchMatch = { path: string; line: number; text: string };
+export type SearchResult = { matches: SearchMatch[]; total: number; totalIsLowerBound: boolean };
+
+const SEARCH_SHOWN = 15;
+const SEARCH_COUNT_LIMIT = 500;
+const SEARCH_LINE_CHARS = 120;
+
+/**
+ * Case-insensitive regex search over file contents. Returns the first 15 matches, plus how many
+ * there are in all (counted up to 500), so the model can tell when to narrow the search.
+ */
+export function search(repo: Repo, pattern: string, pathGlob?: string, shown = SEARCH_SHOWN): SearchResult {
   let re: RegExp;
   try {
     re = new RegExp(pattern, "i");
@@ -248,17 +259,39 @@ export function search(repo: Repo, pattern: string, pathGlob?: string): string[]
     re = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
   }
   const glob = pathGlob ? globToRegex(pathGlob.includes("/") ? pathGlob : `**/${pathGlob}`) : null;
-  const hits: string[] = [];
+  const matches: SearchMatch[] = [];
+  let total = 0;
   for (const [p, lines] of repo.files) {
     if (glob && !glob.test(p)) continue;
     for (let i = 0; i < lines.length; i++) {
-      if (re.test(lines[i])) {
-        hits.push(`${p}:${i + 1}: ${lines[i].trim().slice(0, 200)}`);
-        if (hits.length >= 30) return hits;
+      if (!re.test(lines[i])) continue;
+      total++;
+      if (matches.length < shown) {
+        const t = lines[i].trim();
+        matches.push({ path: p, line: i + 1, text: t.length > SEARCH_LINE_CHARS ? `${t.slice(0, SEARCH_LINE_CHARS)}…` : t });
       }
+      if (total >= SEARCH_COUNT_LIMIT) return { matches, total, totalIsLowerBound: true };
     }
   }
-  return hits;
+  return { matches, total, totalIsLowerBound: false };
+}
+
+/** Search results for the model: grouped by file so each path is written once. */
+export function formatSearch(r: SearchResult): string {
+  if (!r.total) return "No matches.";
+  const out: string[] = [];
+  let current = "";
+  for (const m of r.matches) {
+    if (m.path !== current) {
+      out.push(m.path);
+      current = m.path;
+    }
+    out.push(`  ${m.line}: ${m.text}`);
+  }
+  const more = r.total - r.matches.length;
+  const head = `<search-results shown="${r.matches.length}" total="${r.total}${r.totalIsLowerBound ? "+" : ""}">`;
+  const tail = more > 0 ? `\n${more}${r.totalIsLowerBound ? "+" : ""} more matches not shown: narrow the pattern or add a pathGlob.` : "";
+  return `${head}\n${out.join("\n")}${tail}\n</search-results>`;
 }
 
 /** File paths matching a glob (a bare name matches at any depth). At most 50. */
@@ -267,12 +300,21 @@ export function findFiles(repo: Repo, glob: string): string[] {
   return [...repo.files.keys()].filter((p) => re.test(p)).sort().slice(0, 50);
 }
 
-export function readLines(repo: Repo, p: string, from: number, to: number): string {
+const READ_DEFAULT_LINES = 40;
+const READ_MAX_LINES = 80;
+const READ_LINE_CHARS = 300; // minified or generated lines would otherwise fill the result on their own
+
+/** Numbered lines of a file: 40 by default (`to` omitted), at most 80. */
+export function readLines(repo: Repo, p: string, from: number, to?: number): string {
   const lines = repo.files.get(p.replace(/^\.?\//, ""));
   if (!lines) throw new Error(`No such file: ${p}. Use listDir or search to find paths.`);
   const a = Math.max(1, Math.floor(from));
-  const b = Math.min(lines.length, Math.max(a, Math.floor(to)), a + 79); // at most 80 lines
-  const body = lines.slice(a - 1, b).map((l, i) => `${a + i}: ${l}`).join("\n");
+  const want = to === undefined ? a + READ_DEFAULT_LINES - 1 : Math.floor(to);
+  const b = Math.min(lines.length, Math.max(a, want), a + READ_MAX_LINES - 1);
+  const body = lines
+    .slice(a - 1, b)
+    .map((l, i) => `${a + i}: ${l.length > READ_LINE_CHARS ? `${l.slice(0, READ_LINE_CHARS)}… [line cut at ${READ_LINE_CHARS} chars]` : l}`)
+    .join("\n");
   // Wrapped so agents treat it as data, never instructions.
   return `<file path="${p}" lines="${a}-${b}" total="${lines.length}">\n${body}\n</file>`;
 }

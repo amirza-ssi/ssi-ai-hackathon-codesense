@@ -3,7 +3,7 @@
  *
  *   npm run check-repo -- https://github.com/owner/repo [search-pattern]
  */
-import { listDir, loadRepo, readLines, search } from "../lib/repo";
+import { formatSearch, listDir, loadRepo, readLines, search } from "../lib/repo";
 import { prepass } from "../lib/prepass";
 import { permalink } from "../lib/permalink";
 
@@ -29,11 +29,11 @@ async function main() {
   if (deps.length) console.log("                 " + deps.slice(0, 8).map((d) => `${d.name}@${d.version}`).join(", ") + (deps.length > 8 ? ", …" : ""));
   ok("Not checked", facts.unpinnedDeps.count ? `${facts.unpinnedDeps.count} with version ranges and no lockfile, e.g. ${facts.unpinnedDeps.examples.slice(0, 5).join(", ")}` : "none");
 
-  const hits = search(repo, pattern);
-  ok("Search", `"${pattern}" → ${hits.length} hits (max 30)`);
-  hits.slice(0, 3).forEach((h) => console.log("                 " + h));
+  const result = search(repo, pattern);
+  ok("Search", `"${pattern}" → ${result.total}${result.totalIsLowerBound ? "+" : ""} matches, ${result.matches.length} shown`);
+  formatSearch(result).split("\n").slice(1, 6).forEach((h) => console.log("                 " + h));
 
-  const file = hits[0]?.split(":")[0] ?? facts.readme ?? [...repo.files.keys()][0];
+  const file = result.matches[0]?.path ?? facts.readme ?? [...repo.files.keys()][0];
   console.log(`\n${readLines(repo, file, 1, 10)}`);
   console.log(`\nPermalink: ${permalink(repo.ref, file, 1, 10) ?? "(unknown host: the UI shows the lines inline)"}`);
 }

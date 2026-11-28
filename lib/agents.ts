@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { codeStep, runAgent, type Tool } from "./agent";
 import { MODEL_FAST, MODEL_SMART } from "./llm";
-import { excerpt, findFiles, listDir, rangeExists, readLines, search, type Repo } from "./repo";
+import { excerpt, findFiles, formatSearch, listDir, rangeExists, readLines, search, type Repo } from "./repo";
 import { eolLookup, latestVersion, osvBatch, osvVuln } from "./public-data";
 import { factsForPrompt } from "./prepass";
 import {
@@ -25,7 +25,7 @@ export const CHECKLIST = [
   "What breaks in a framework upgrade?",
 ];
 
-function repoTools(repo: Repo, searches?: SearchRecord[]): Tool[] {
+export function repoTools(repo: Repo, searches?: SearchRecord[]): Tool[] {
   return [
     {
       name: "listDir",
@@ -35,12 +35,13 @@ function repoTools(repo: Repo, searches?: SearchRecord[]): Tool[] {
     },
     {
       name: "search",
-      description: "Search file contents with a case-insensitive regex. Returns at most 30 hits as path:line: text. Optional pathGlob such as '*.cs' or 'src/**'.",
+      description:
+        "Search file contents with a case-insensitive regex. Shows the first 15 matches grouped by file, and how many there are in all. Optional pathGlob such as '*.cs' or 'src/**' to narrow it.",
       schema: z.object({ pattern: z.string(), pathGlob: z.string().optional() }),
       run: async ({ pattern, pathGlob }) => {
-        const hits = search(repo, pattern, pathGlob);
-        searches?.push({ pattern, ...(pathGlob ? { pathGlob } : {}), hits: hits.length });
-        return hits.length ? `<search-results>\n${hits.join("\n")}\n</search-results>` : "No matches.";
+        const result = search(repo, pattern, pathGlob);
+        searches?.push({ pattern, ...(pathGlob ? { pathGlob } : {}), hits: result.total });
+        return formatSearch(result);
       },
     },
     {
@@ -55,8 +56,8 @@ function repoTools(repo: Repo, searches?: SearchRecord[]): Tool[] {
     },
     {
       name: "readLines",
-      description: "Read up to 80 numbered lines of a file.",
-      schema: z.object({ path: z.string(), from: z.number().int(), to: z.number().int() }),
+      description: "Read numbered lines of a file: 40 lines from `from` by default. Set `to` only when you need more (at most 80 lines).",
+      schema: z.object({ path: z.string(), from: z.number().int(), to: z.number().int().optional() }),
       run: async ({ path, from, to }) => readLines(repo, path, from, to),
     },
   ];
@@ -113,6 +114,24 @@ export const lead = {
 
 /* ---------- Investigator (MODEL_FAST) ---------- */
 
+/** The root listing for the opening message, capped: every step resends it. listDir gives the rest. */
+function topLevel(repo: Repo, max = 40) {
+  const all = listDir(repo, "");
+  return `Top-level: ${all.slice(0, max).join(", ")}${all.length > max ? ` (+${all.length - max} more; use listDir)` : ""}`;
+}
+
+/** The investigator's opening message. */
+export function investigatorInput(repo: Repo, facts: Facts, q: Question, opts: { feedback?: string; previous?: Answer } = {}) {
+  return (
+      `Question (${q.id}): ${q.question}\nWhy it matters: ${q.why}\nStart hints: ${q.startHints.join(", ") || "none"}\n\n` +
+      `Repo: ${facts.repo.path} @ ${facts.repo.sha.slice(0, 7)}, ${facts.fileCount} files. ${topLevel(repo)}\n` +
+      (facts.entryPoints.length ? `Entry points: ${facts.entryPoints.slice(0, 5).join(", ")}\n` : "") +
+      (opts.feedback && opts.previous ? `\nYour previous answer was sent back by the critic.\nPrevious answer: ${opts.previous.answer}\nCritic: ${opts.feedback}\nFix this and resubmit.\n` : "") +
+      `\nSubmit with questionId "${q.id}".`
+  );
+}
+
+
 export async function investigator(repo: Repo, facts: Facts, q: Question, ctx: Ctx, opts: { label: string; trace?: boolean; feedback?: string; previous?: Answer }) {
   const schema = opts.trace ? TraceAnswer : InvestigatorAnswer;
   const searches: SearchRecord[] = [];
@@ -127,16 +146,14 @@ export async function investigator(repo: Repo, facts: Facts, q: Question, ctx: C
     output: schema,
     system:
       "You investigate one question about a codebase for a takeover team. Search the code, read the relevant lines, follow the code wherever it goes, then submit. " +
+      "Every turn resends the whole conversation, so make independent tool calls together in one turn: two or three searches at once, or a search plus the file you already know you need. " +
+      "Read 40 lines at a time unless you need more, and narrow a search that shows many matches instead of reading them all. " +
       "Be specific: name files, functions, settings and versions. Cite every claim with evidence line ranges (path, startLine, endLine) you actually read; the system pulls the lines itself, so don't quote. " +
       "To show something is absent (no tests, no CI, a script the README calls that doesn't exist), look for it in a way that would find it: findFiles for a file, search for content, across the whole repo. " +
       "The system records every findFiles and search call and its hit count, and one with 0 hits is the evidence for an absence claim. " +
       "If the code doesn't answer the question, say so plainly and set confidence to low. Keep the answer under 200 words, in Markdown." +
       (opts.trace ? " This is a dependency trace: decide whether the affected package and function are actually used, and set usage accordingly." : ""),
-    input:
-      `Question (${q.id}): ${q.question}\nWhy it matters: ${q.why}\nStart hints: ${q.startHints.join(", ") || "none"}\n\n` +
-      `Repo: ${facts.repo.path} @ ${facts.repo.sha.slice(0, 7)}, ${facts.fileCount} files. Top-level: ${listDir(repo, "").join(", ")}\n` +
-      (opts.feedback && opts.previous ? `\nYour previous answer was sent back by the critic.\nPrevious answer: ${opts.previous.answer}\nCritic: ${opts.feedback}\nFix this and resubmit.\n` : "") +
-      `\nSubmit with questionId "${q.id}".`,
+    input: investigatorInput(repo, facts, q, opts),
     summarize: (o) => `${o.confidence} confidence · ${plural(o.evidence.length, "citation")}`,
   });
   const empty = searches.filter((s) => s.hits === 0);
