@@ -55,6 +55,42 @@
   --agent-critic: #e879f9;
   --on-agent: #0e1a2b;
   color-scheme: dark;
+  /* Aliases are resolved where they're declared, so they must be re-declared with the dark values. */
+  --agent-lead: var(--signal-deep);
+  --agent-planner: var(--ink);
+  --agent-code: var(--muted);
+}
+
+/* Without JavaScript (or before a preference is stored), follow the system setting. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1a2b;
+    --surface: #16243a;
+    --ink: #e7ecf3;
+    --slate: #9aa8ba;
+    --muted: #8494aa;
+    --line: #2a3a52;
+    --signal: #2dd4bf;
+    --on-signal: #0e1a2b;
+    --signal-deep: #2dd4bf;
+    --signal-tint: #134e4a;
+    --signal-ring: #2dd4bf59;
+    --verified: #4ade80;
+    --verified-tint: #14352a;
+    --warning: #fbbf24;
+    --warning-tint: #3a2c10;
+    --critical: #f87171;
+    --critical-tint: #3f1c22;
+    --agent-investigators: #60a5fa;
+    --agent-auditor: #a78bfa;
+    --agent-critic: #e879f9;
+    --on-agent: #0e1a2b;
+    color-scheme: dark;
+    /* Aliases are resolved where they're declared, so they must be re-declared with the dark values. */
+    --agent-lead: var(--signal-deep);
+    --agent-planner: var(--ink);
+    --agent-code: var(--muted);
+  }
 }
 
 :root {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "./ui";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function SiteHeader({ children, wide }: { children?: React.ReactNode; wide?: boolean }) {
   return (
@@ -8,7 +9,10 @@ export function SiteHeader({ children, wide }: { children?: React.ReactNode; wid
         <Link href="/" aria-label="CodeSense home" className="flex min-h-11 items-center no-underline">
           <Logo />
         </Link>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">{children}</div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {children}
+          <ThemeToggle />
+        </div>
       </nav>
     </header>
   );

@@ -293,7 +293,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section data-theme="dark" aria-labelledby="cta-title" className="bg-paper text-ink">
+        <section data-theme="dark" aria-labelledby="cta-title" className="border-y border-line bg-paper text-ink">
           <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-10 px-4 py-20 sm:px-8">
             <div className="flex min-w-0 flex-[1_1_400px] flex-col gap-3">
               <h2 id="cta-title" className="m-0 text-[30px] font-semibold leading-[38px] tracking-[-0.01em]">Know what you&apos;re inheriting.</h2>
