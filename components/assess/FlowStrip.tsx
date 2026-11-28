@@ -45,6 +45,25 @@ function nowLine(state: RunState, role: Role): string {
 
 export function FlowStrip({ state, onExplain, explainOpen }: { state: RunState; onExplain?: () => void; explainOpen?: boolean }) {
   const [open, setOpen] = useState<Role | null>(null);
+  // A click pins the card; a hover only previews it, and the preview closes when the pointer leaves.
+  const [pinned, setPinned] = useState(false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const clearHover = () => clearTimeout(hoverTimer.current);
+  const close = () => {
+    clearHover();
+    setOpen(null);
+    setPinned(false);
+  };
+  // Mouse only: touch has no hover, and keyboard users open cards with Enter.
+  const previewSoon = (role: Role) => {
+    clearHover();
+    hoverTimer.current = setTimeout(() => setOpen(role), 150);
+  };
+  const closePreviewSoon = () => {
+    clearHover();
+    hoverTimer.current = setTimeout(() => setOpen(null), 250);
+  };
+  useEffect(() => clearHover, []);
   const cardRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Partial<Record<Role, HTMLButtonElement | null>>>({});
   const baseId = useId();
@@ -55,14 +74,18 @@ export function FlowStrip({ state, onExplain, explainOpen }: { state: RunState; 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         nodeRefs.current[open]?.focus();
+        clearTimeout(hoverTimer.current);
         setOpen(null);
+        setPinned(false);
       }
     };
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (cardRef.current?.contains(t)) return;
       if (Object.values(nodeRefs.current).some((b) => b?.contains(t))) return;
+      clearTimeout(hoverTimer.current);
       setOpen(null);
+      setPinned(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
@@ -189,7 +212,20 @@ export function FlowStrip({ state, onExplain, explainOpen }: { state: RunState; 
             aria-label={`${info.name}: what it does`}
             aria-expanded={isOpen}
             aria-controls={isOpen ? `${baseId}-card` : undefined}
-            onClick={() => setOpen(isOpen ? null : n.role)}
+            onClick={() => {
+              clearHover();
+              if (isOpen && pinned) close();
+              else {
+                setOpen(n.role);
+                setPinned(true);
+              }
+            }}
+            onPointerEnter={(e) => {
+              if (e.pointerType === "mouse" && !pinned) previewSoon(n.role);
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse" && !pinned) closePreviewSoon();
+            }}
             className="absolute size-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-transparent [@media(hover:hover)]:hover:bg-signal-tint/40"
             style={{ left: `${(n.x / VB_W) * 100}%`, top: `${(n.y / VB_H) * 100}%` }}
           />
@@ -203,6 +239,12 @@ export function FlowStrip({ state, onExplain, explainOpen }: { state: RunState; 
         return (
           <div
             ref={cardRef}
+            onPointerEnter={(e) => {
+              if (e.pointerType === "mouse") clearHover(); // the pointer can move into the card to use its link
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse" && !pinned) closePreviewSoon();
+            }}
             id={`${baseId}-card`}
             role="dialog"
             aria-modal="false"
