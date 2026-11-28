@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from "@/components/site";
 
 export const metadata = {
   title: "How it works · CodeSense",
-  description: "How CodeSense's five agents plan, investigate, check and decide, with the budgets and stop rules that keep a run under two minutes.",
+  description: "How CodeSense's five agents plan, investigate, check and decide, with the budgets and deadlines that make every run finish.",
 };
 
 /* Every number on this page comes from lib/agents.ts and lib/crew.ts. Keep them in step. */

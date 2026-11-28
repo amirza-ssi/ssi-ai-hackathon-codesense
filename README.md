@@ -2,7 +2,7 @@
 
 **Make sense of any codebase before you inherit it.**
 
-CodeSense is the takeover assessment for any codebase. Paste a public repo link and, in under two minutes, get a cited risk rating, effort range and modernization plan, with every claim linked to the lines that prove it. It is a first pass that makes engineers faster, never a replacement for their review.
+CodeSense is the takeover assessment for any codebase. Paste a public repo link and, in minutes, get a cited risk rating, effort range and modernization plan, with every claim linked to the lines that prove it. It is a first pass that makes engineers faster, never a replacement for their review.
 
 ## How it works
 
