@@ -6,14 +6,32 @@ import { excerpt, loadRepo, type Repo } from "./repo";
 import { evidenceKey } from "./permalink";
 import type { Answer, Emit, Finding, LogEntry, PlannerOutput, Question, Report } from "./types";
 
-const RUN_BUDGET_MS = 240_000; // headroom under Vercel Hobby's 300 s limit
+/*
+ * Time budget, in ms from the start of the run. Vercel Hobby kills the function at 300 s, so every
+ * phase has a cutoff for starting work and a hard stop that in-flight model calls can't run past.
+ */
+const SCALE = Number(process.env.CODESENSE_TIME_SCALE ?? 1) || 1; // test hook: 0.05 squeezes a run into ~14 s
+
+const BASE_PHASES = {
+  coverageBy: 120_000, // gap check and replan only while their new questions still have time
+  investigateBy: 150_000, // no new investigation or redo starts after this
+  wrapInvestigation: 165_000, // investigators, the Lead and the Auditor are asked to submit
+  endInvestigation: 190_000, // hard stop for every investigation-phase model call
+  plannerBy: 200_000, // the planner starts by now or not at all
+  reviewBy: 235_000, // the plan review and its one revision start by now or are skipped
+  wrapPlanner: 250_000, // the planner is asked to submit
+  hardStop: 280_000, // nothing runs past this; the rest is left for the report
+};
+export const PHASES = Object.fromEntries(Object.entries(BASE_PHASES).map(([k, v]) => [k, v * SCALE])) as typeof BASE_PHASES;
 
 export async function runCrew(url: string, emit: Emit): Promise<Report> {
   const started = Date.now();
-  const deadline = started + RUN_BUDGET_MS;
-  const late = () => Date.now() > deadline;
+  const elapsed = () => Date.now() - started;
+  let deadlineHit = false;
   let tokens = 0;
-  const ctx: Ctx = { emit, deadline, addTokens: (n) => (tokens += n) };
+  const addTokens = (n: number) => (tokens += n);
+  const ctx: Ctx = { emit, deadline: started + PHASES.wrapInvestigation, hardDeadline: started + PHASES.endInvestigation, addTokens };
+  const planCtx: Ctx = { emit, deadline: started + PHASES.wrapPlanner, hardDeadline: started + PHASES.hardStop, addTokens };
   const log: LogEntry[] = [];
   const note = (kind: LogEntry["kind"], detail: string) => log.push({ kind, detail, t: Date.now() - started });
 
@@ -34,42 +52,55 @@ export async function runCrew(url: string, emit: Emit): Promise<Report> {
   const questions: Question[] = [];
   const answers: Answer[] = [];
   const failed: string[] = [];
-  const queue = limiter(3);
+  // Investigators and critic checks have separate queues, so an investigator slot frees up as
+  // soon as its answer lands instead of waiting for the check: at most 3 + 2 model calls in flight.
+  const investigatorQueue = limiter(3);
+  const criticQueue = limiter(2);
   let investigatorN = 0;
 
-  const investigate = (q: Question, trace = false) =>
-    queue(async () => {
-      if (late()) {
-        failed.push(q.id);
-        note("deadline", `Skipped "${q.question}": the run hit its time limit.`);
-        return null;
-      }
+  const investigate = async (q: Question, trace = false) => {
+    const skip = () => {
+      deadlineHit = true;
+      failed.push(q.id);
+      note("deadline", `Skipped "${q.question}": no time left to investigate it.`);
+      return null;
+    };
+    if (elapsed() > PHASES.investigateBy) return skip();
+    try {
       const label = `Investigator ${++investigatorN}`;
-      try {
-        let a = await investigator(repo, facts, q, ctx, { label, trace });
-        let check = await critic.checkAnswer(repo, q, a, ctx); // as soon as it lands
-        let redone = false;
-        if (check.verdict === "redo" && !late()) {
-          emit({ type: "verdict", questionId: q.id, verdict: "redo", reason: check.reason });
-          emit({ type: "handoff", from: "Critic", to: label, reason: check.reason });
-          note("redo", `${q.id}: ${check.reason}`);
-          const prev: Answer = { ...a, status: "unverified", redone: false };
-          a = await investigator(repo, facts, q, ctx, { label: `${label} · redo`, trace, feedback: check.reason, previous: prev });
-          check = await critic.checkAnswer(repo, q, a, ctx);
+      const first = await investigatorQueue(() => (elapsed() > PHASES.investigateBy ? Promise.resolve(null) : investigator(repo, facts, q, ctx, { label, trace })));
+      if (!first) return skip();
+      let a = first;
+      let check = await criticQueue(() => critic.checkAnswer(repo, q, first, ctx)); // as soon as it lands
+      let redone = false;
+      if (check.verdict === "redo" && elapsed() < PHASES.investigateBy) {
+        emit({ type: "verdict", questionId: q.id, verdict: "redo", reason: check.reason });
+        emit({ type: "handoff", from: "Critic", to: label, reason: check.reason });
+        note("redo", `${q.id}: ${check.reason}`);
+        const prev: Answer = { ...a, status: "unverified", redone: false };
+        const again = await investigatorQueue(() =>
+          elapsed() > PHASES.investigateBy ? Promise.resolve(null) : investigator(repo, facts, q, ctx, { label: `${label} · redo`, trace, feedback: check.reason, previous: prev })
+        );
+        if (again) {
+          a = again;
+          check = await criticQueue(() => critic.checkAnswer(repo, q, again, ctx));
           redone = true;
         }
-        emit({ type: "verdict", questionId: q.id, verdict: check.verdict, reason: check.reason });
-        const answer: Answer = { ...a, status: check.verdict === "ok" ? "verified" : "unverified", redone, criticNote: check.verdict === "ok" ? undefined : check.reason };
-        if (answer.status === "unverified") note("unverified", `${q.id} stays unverified: ${check.reason}`);
-        answers.push(answer);
-        emit({ type: "answer", answer });
-        return answer;
-      } catch (err) {
-        failed.push(q.id);
-        note("unverified", `${q.id} failed: ${(err as Error).message}`);
-        return null;
       }
-    });
+      emit({ type: "verdict", questionId: q.id, verdict: check.verdict, reason: check.reason });
+      const answer: Answer = { ...a, status: check.verdict === "ok" ? "verified" : "unverified", redone, criticNote: check.verdict === "ok" ? undefined : check.reason };
+      if (answer.status === "unverified") note("unverified", `${q.id} stays unverified: ${check.reason}`);
+      answers.push(answer);
+      emit({ type: "answer", answer });
+      return answer;
+    } catch (err) {
+      const stopped = /hard time limit/.test((err as Error).message);
+      if (stopped) deadlineHit = true;
+      failed.push(q.id);
+      note(stopped ? "deadline" : "unverified", stopped ? `${q.id} was stopped at the time limit before it finished.` : `${q.id} failed: ${(err as Error).message}`);
+      return null;
+    }
+  };
 
   /* Auditor starts alongside the Lead; its traces join the same queue. */
   const auditDone = (async (): Promise<Finding[]> => {
@@ -110,14 +141,14 @@ export async function runCrew(url: string, emit: Emit): Promise<Report> {
     emit({ type: "plan", questions: plan.questions });
     await Promise.all(plan.questions.map((q) => investigate(q)));
 
-    /* Gaps -> replan, once. */
-    if (!late()) {
+    /* Gaps -> replan, once, while new questions still have time. */
+    if (elapsed() < PHASES.coverageBy) {
       const { gaps } = await critic.coverage(questions, answers, failed, ctx);
       if (gaps.length) {
         emit({ type: "gaps", gaps });
         emit({ type: "handoff", from: "Critic", to: "Lead", reason: gaps.length === 1 ? "1 gap" : `${gaps.length} gaps` });
         for (const g of gaps) note("gap", `${g.kind}: ${g.detail}`);
-        if (!late()) {
+        if (elapsed() < PHASES.coverageBy + 15_000 * SCALE) {
           const re = await lead.replan(facts, questions, answers, gaps, ctx);
           const fresh = re.done ? [] : re.questions.filter((q) => !questions.some((x) => x.id === q.id));
           emit({ type: "replan", done: re.done || !fresh.length, questions: fresh, reason: re.reason });
@@ -135,23 +166,27 @@ export async function runCrew(url: string, emit: Emit): Promise<Report> {
 
   /* Planner, then one plan review and at most one revision. */
   let draft: PlannerOutput | null = null;
-  if (!late()) {
+  if (elapsed() < PHASES.plannerBy) {
     const eolChecked = new Set<string>();
     try {
-      draft = await planner({ facts, questions, answers, findings }, eolChecked, ctx);
-      if (!late()) {
-        const review = await critic.reviewPlan(repo, draft, findings, eolChecked, ctx);
+      draft = await planner({ facts, questions, answers, findings }, eolChecked, planCtx);
+      if (elapsed() < PHASES.reviewBy) {
+        const review = await critic.reviewPlan(repo, draft, findings, eolChecked, planCtx);
         emit({ type: "plan_review", verdict: review.verdict, changes: review.changes });
-        if (review.verdict === "revise" && review.changes.length && !late()) {
+        if (review.verdict === "revise" && review.changes.length && elapsed() < PHASES.reviewBy) {
           emit({ type: "handoff", from: "Critic", to: "Planner", reason: review.changes.length === 1 ? "1 change" : `${review.changes.length} changes` });
           for (const c of review.changes) note("plan-change", c);
-          draft = await planner({ facts, questions, answers, findings }, eolChecked, ctx, { draft, changes: review.changes });
+          draft = await planner({ facts, questions, answers, findings }, eolChecked, planCtx, { draft, changes: review.changes });
         }
+      } else {
+        deadlineHit = true;
+        note("deadline", "Skipped the plan review: not enough time left. The plan is unreviewed.");
       }
     } catch (err) {
       note("unverified", `Planner failed: ${(err as Error).message}`);
     }
   } else {
+    deadlineHit = true;
     note("deadline", "The run hit its time limit before the planner, so the report is partial.");
   }
 
@@ -171,7 +206,7 @@ export async function runCrew(url: string, emit: Emit): Promise<Report> {
     draft.assessment.topRisks.forEach((r) => r.evidence.forEach(cite));
     [...draft.phases.quickWins, ...draft.phases.nextQuarter, ...draft.phases.bigBets].forEach((i) => i.evidence.forEach(cite));
   }
-  const partial = !draft || late() || failed.length > 0;
+  const partial = !draft || deadlineHit || failed.length > 0;
   const report: Report = {
     repo: facts.repo,
     facts,

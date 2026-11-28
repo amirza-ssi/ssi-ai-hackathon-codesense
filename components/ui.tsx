@@ -2,7 +2,7 @@
 
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { evidenceKey, permalink } from "@/lib/permalink";
-import type { Evidence, RepoRef, Role } from "@/lib/types";
+import type { Evidence, RepoRef, Role, SearchRecord } from "@/lib/types";
 
 /* React ports of the CodeSense design-system components (window.CodeSense in the design system). */
 
@@ -61,13 +61,42 @@ export function CitationChip({ repo, ev, excerpts }: { repo: Pick<RepoRef, "host
   );
 }
 
-export function Citations({ repo, evidence, excerpts }: { repo: Pick<RepoRef, "host" | "path" | "sha">; evidence: Evidence[]; excerpts?: Record<string, string> }) {
-  if (!evidence.length) return <span className="text-[13px] leading-5 text-warning font-semibold">Unverified: no lines cited</span>;
+export function Citations({
+  repo,
+  evidence,
+  excerpts,
+  searches,
+}: {
+  repo: Pick<RepoRef, "host" | "path" | "sha">;
+  evidence: Evidence[];
+  excerpts?: Record<string, string>;
+  /** Searches that found nothing: the evidence for an absence claim, recorded by the system. */
+  searches?: SearchRecord[];
+}) {
+  const empty = searches ?? [];
+  if (!evidence.length && !empty.length) return <span className="text-[13px] leading-5 text-warning font-semibold">Unverified: no lines cited</span>;
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-1">
-      {evidence.map((e, i) => (
-        <CitationChip key={`${e.path}-${e.startLine}-${i}`} repo={repo} ev={e} excerpts={excerpts} />
-      ))}
+    <span className="flex flex-col gap-1">
+      {evidence.length > 0 && (
+        <span className="flex flex-wrap gap-x-3 gap-y-1">
+          {evidence.map((e, i) => (
+            <CitationChip key={`${e.path}-${e.startLine}-${i}`} repo={repo} ev={e} excerpts={excerpts} />
+          ))}
+        </span>
+      )}
+      {empty.length > 0 && (
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-[13px] leading-5 text-slate">Searched, no matches:</span>
+          {empty.slice(0, 4).map((s, i) => (
+            <span key={i} className="font-mono text-[13px] leading-5 text-ink" title={s.kind === "files" ? "No file matches this name" : s.pathGlob ? `Searched in ${s.pathGlob}` : "Searched across the repo"}>
+              {s.kind === "files" ? <span className="text-slate">file </span> : null}
+              {s.pattern}
+              {s.pathGlob ? <span className="text-slate"> in {s.pathGlob}</span> : null}
+            </span>
+          ))}
+          {empty.length > 4 && <span className="text-[13px] leading-5 text-slate">+{empty.length - 4} more</span>}
+        </span>
+      )}
     </span>
   );
 }

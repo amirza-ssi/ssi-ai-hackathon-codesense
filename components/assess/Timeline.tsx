@@ -8,6 +8,7 @@ const fmtArgs = (tool: string, args: unknown) => {
   if (tool === "search") return `search "${a.pattern}"${a.pathGlob ? ` in ${a.pathGlob}` : ""}`;
   if (tool === "readLines") return `readLines ${a.path} ${a.from}–${a.to}`;
   if (tool === "listDir") return `listDir ${a.path || "/"}`;
+  if (tool === "findFiles") return `findFiles ${a.glob}`;
   return `${tool} ${Object.values(a).map(String).join(" ")}`;
 };
 

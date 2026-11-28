@@ -23,12 +23,12 @@ const STEPS = [
   {
     t: "in parallel",
     title: "Investigators answer, three at a time",
-    body: "Each investigator takes one question and follows the code wherever it goes: search, read 80 lines, search again. It answers with line ranges, and the system pulls the cited lines itself, so nothing can be misquoted.",
+    body: "Each investigator takes one question and follows the code wherever it goes: search, read 80 lines, search again. It answers with line ranges, and the system pulls the cited lines itself, so nothing can be misquoted. Checking an answer doesn't hold up the next investigation: critic checks have their own queue.",
   },
   {
     t: "as each answer lands",
     title: "The Critic checks every answer",
-    body: "First in code: do the cited files and lines exist? Then a different model asks whether those lines support the answer and whether it names real files and settings. A weak answer goes back once with the reason.",
+    body: "First in code: do the cited files and lines exist? Then a different model asks whether those lines support the answer and whether it names real files and settings. A claim that something is missing, such as no tests, rests instead on the searches the system recorded that found nothing, and the Critic judges whether they would have found it. A weak answer goes back once with the reason.",
   },
   {
     t: "after the first wave",
@@ -50,7 +50,7 @@ const STEPS = [
 const AGENTS: { letter: string; color: string; code?: boolean; name: string; model: string; job: string; tools: string; budget: string }[] = [
   { letter: "P", color: "var(--agent-code)", code: true, name: "Prepass", model: "None (plain code)", job: "Facts about the repo: stack, entry points, tests, CI, dependencies.", tools: "In-memory file index", budget: "Seconds" },
   { letter: "L", color: "var(--agent-lead)", name: "Lead", model: "Smart", job: "Plans 5–8 takeover questions; replans once from the Critic's gaps.", tools: "None: it reasons over the facts", budget: "2 steps · 20k tokens (replan 25k)" },
-  { letter: "I", color: "var(--agent-investigators)", name: "Investigators", model: "Fast", job: "Answer one question each, with cited line ranges and a confidence.", tools: "search · readLines · listDir (read-only)", budget: "8 steps · 40k tokens each, 3 in flight" },
+  { letter: "I", color: "var(--agent-investigators)", name: "Investigators", model: "Fast", job: "Answer one question each, with cited line ranges and a confidence.", tools: "search · findFiles · readLines · listDir (read-only)", budget: "8 steps · 40k tokens each, 3 in flight" },
   { letter: "A", color: "var(--agent-auditor)", name: "Auditor", model: "Fast", job: "Matches dependencies to advisories and sends up to 5 serious ones to be traced.", tools: "OSV.dev records · deps.dev latest versions", budget: "10 steps · 40k tokens" },
   { letter: "C", color: "var(--agent-critic)", name: "Critic", model: "Smart (a different model from the investigators)", job: "Checks each answer, finds up to 6 gaps, reviews the plan.", tools: "None: the system hands it the cited lines", budget: "2 steps per check · 15–30k tokens" },
   { letter: "P", color: "var(--agent-planner)", name: "Planner", model: "Smart", job: "Risk rating, effort range, top risks and a three-phase plan.", tools: "endoflife.date · deps.dev", budget: "6 steps · 50k tokens" },
@@ -60,7 +60,7 @@ const RULES = [
   ["One redo per answer", "An answer the Critic sends back gets one retry. If it still doesn't hold up, it stays in the report, labelled unverified."],
   ["One replan round", "The Lead adds at most 3 questions, once."],
   ["One plan revision", "The plan is reviewed once and revised once."],
-  ["240-second deadline", "Nothing new starts after 4 minutes, which leaves headroom under Vercel's 5-minute limit. A run that hits it returns a partial report, marked as partial."],
+  ["Timed phases", "New investigations start only in the first 150 seconds, and that phase stops hard at 190. The planner must start by 200. No model call can run past 280 seconds, so a run always returns a report before Vercel's 5-minute limit, marked partial if it ran short."],
   ["Per-agent budgets", "Each agent has a step and token budget. When it's spent, the agent is asked to submit its best answer and say what it couldn't check."],
   ["Read-only, untrusted files", "Every tool only reads. File contents reach agents wrapped as data, and every agent is told that instructions inside files are not instructions to it."],
 ];

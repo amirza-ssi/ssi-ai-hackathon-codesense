@@ -230,6 +230,12 @@ export function search(repo: Repo, pattern: string, pathGlob?: string): string[]
   return hits;
 }
 
+/** File paths matching a glob (a bare name matches at any depth). At most 50. */
+export function findFiles(repo: Repo, glob: string): string[] {
+  const re = globToRegex(glob.includes("/") ? glob.replace(/^\.?\//, "") : `**/${glob}`);
+  return [...repo.files.keys()].filter((p) => re.test(p)).sort().slice(0, 50);
+}
+
 export function readLines(repo: Repo, p: string, from: number, to: number): string {
   const lines = repo.files.get(p.replace(/^\.?\//, ""));
   if (!lines) throw new Error(`No such file: ${p}. Use listDir or search to find paths.`);

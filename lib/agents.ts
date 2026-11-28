@@ -1,19 +1,20 @@
 import { z } from "zod";
 import { codeStep, runAgent, type Tool } from "./agent";
 import { MODEL_FAST, MODEL_SMART } from "./llm";
-import { excerpt, listDir, rangeExists, readLines, search, type Repo } from "./repo";
+import { excerpt, findFiles, listDir, rangeExists, readLines, search, type Repo } from "./repo";
 import { eolLookup, latestVersion, osvBatch, osvVuln } from "./public-data";
 import { factsForPrompt } from "./prepass";
 import {
   AuditOutput, Coverage, InvestigatorAnswer, LeadPlan, PlannerOutput, PlanReview, Replan, TraceAnswer, Verdict,
-  type Answer, type Dep, type Emit, type Facts, type Finding, type Gap, type PlannerOutput as PlannerOut, type Question,
+  type Answer, type Dep, type Emit, type Evidence, type Facts, type Finding, type Gap, type PlannerOutput as PlannerOut, type Question, type SearchRecord,
 } from "./types";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-export type Ctx = { emit: Emit; deadline: number; addTokens: (n: number) => void };
+/** deadline: when agents are asked to wrap up. hardDeadline: no model call may run past it. */
+export type Ctx = { emit: Emit; deadline: number; hardDeadline: number; addTokens: (n: number) => void };
 
-const common = (ctx: Ctx) => ({ emit: ctx.emit, deadline: ctx.deadline, onTokens: ctx.addTokens });
+const common = (ctx: Ctx) => ({ emit: ctx.emit, deadline: ctx.deadline, hardDeadline: ctx.hardDeadline, onTokens: ctx.addTokens });
 
 export const CHECKLIST = [
   "How do I run it locally?",
@@ -24,7 +25,7 @@ export const CHECKLIST = [
   "What breaks in a framework upgrade?",
 ];
 
-function repoTools(repo: Repo): Tool[] {
+function repoTools(repo: Repo, searches?: SearchRecord[]): Tool[] {
   return [
     {
       name: "listDir",
@@ -38,7 +39,18 @@ function repoTools(repo: Repo): Tool[] {
       schema: z.object({ pattern: z.string(), pathGlob: z.string().optional() }),
       run: async ({ pattern, pathGlob }) => {
         const hits = search(repo, pattern, pathGlob);
+        searches?.push({ pattern, ...(pathGlob ? { pathGlob } : {}), hits: hits.length });
         return hits.length ? `<search-results>\n${hits.join("\n")}\n</search-results>` : "No matches.";
+      },
+    },
+    {
+      name: "findFiles",
+      description: "List file paths matching a glob, such as '**/*Tests.csproj' or 'scripts/setup-db*' (a bare name matches at any depth). At most 50 paths. Use it to check whether a file exists.",
+      schema: z.object({ glob: z.string() }),
+      run: async ({ glob }) => {
+        const paths = findFiles(repo, glob);
+        searches?.push({ kind: "files", pattern: glob, hits: paths.length });
+        return paths.length ? paths : "No files match.";
       },
     },
     {
@@ -103,6 +115,7 @@ export const lead = {
 
 export async function investigator(repo: Repo, facts: Facts, q: Question, ctx: Ctx, opts: { label: string; trace?: boolean; feedback?: string; previous?: Answer }) {
   const schema = opts.trace ? TraceAnswer : InvestigatorAnswer;
+  const searches: SearchRecord[] = [];
   const out = await runAgent({
     role: "investigator",
     label: opts.label,
@@ -110,11 +123,13 @@ export async function investigator(repo: Repo, facts: Facts, q: Question, ctx: C
     ...common(ctx),
     maxSteps: 8,
     tokenBudget: 40_000,
-    tools: repoTools(repo),
+    tools: repoTools(repo, searches),
     output: schema,
     system:
       "You investigate one question about a codebase for a takeover team. Search the code, read the relevant lines, follow the code wherever it goes, then submit. " +
       "Be specific: name files, functions, settings and versions. Cite every claim with evidence line ranges (path, startLine, endLine) you actually read; the system pulls the lines itself, so don't quote. " +
+      "To show something is absent (no tests, no CI, a script the README calls that doesn't exist), look for it in a way that would find it: findFiles for a file, search for content, across the whole repo. " +
+      "The system records every findFiles and search call and its hit count, and one with 0 hits is the evidence for an absence claim. " +
       "If the code doesn't answer the question, say so plainly and set confidence to low. Keep the answer under 200 words, in Markdown." +
       (opts.trace ? " This is a dependency trace: decide whether the affected package and function are actually used, and set usage accordingly." : ""),
     input:
@@ -124,7 +139,8 @@ export async function investigator(repo: Repo, facts: Facts, q: Question, ctx: C
       `\nSubmit with questionId "${q.id}".`,
     summarize: (o) => `${o.confidence} confidence · ${plural(o.evidence.length, "citation")}`,
   });
-  return { ...out, questionId: q.id } as z.infer<typeof TraceAnswer> | z.infer<typeof InvestigatorAnswer>;
+  const empty = searches.filter((s) => s.hits === 0);
+  return { ...out, questionId: q.id, searches: empty } as (z.infer<typeof TraceAnswer> | z.infer<typeof InvestigatorAnswer>) & { searches: SearchRecord[] };
 }
 
 /* ---------- Dependency auditor (MODEL_FAST) ---------- */
@@ -185,14 +201,21 @@ export async function auditor(deps: Dep[], ctx: Ctx): Promise<{ findings: Findin
 /* ---------- Critic (MODEL_SMART: a different model grades the investigators) ---------- */
 
 export const critic = {
-  async checkAnswer(repo: Repo, q: Question, a: { answer: string; evidence: { path: string; startLine: number; endLine: number }[]; confidence: string }, ctx: Ctx) {
+  async checkAnswer(repo: Repo, q: Question, a: { answer: string; evidence: Evidence[]; confidence: string; searches?: SearchRecord[] }, ctx: Ctx) {
     // Code first, at no cost.
-    if (!a.evidence.length) return { verdict: "redo" as const, reason: "The answer cites no lines. Cite the code that backs it." };
+    const empty = a.searches ?? [];
+    if (!a.evidence.length && !empty.length) {
+      return { verdict: "redo" as const, reason: "The answer cites no lines and no search backs it. Cite the code, or for an absence claim, search for the thing across the repo." };
+    }
     const bad = a.evidence.filter((e) => !rangeExists(repo, e.path, e.startLine, e.endLine));
     if (bad.length) return { verdict: "redo" as const, reason: `These citations don't exist in the repo: ${bad.map((e) => `${e.path}:${e.startLine}-${e.endLine}`).join(", ")}.` };
     const cited = a.evidence
       .slice(0, 6)
       .map((e) => `<file path="${e.path}" lines="${e.startLine}-${e.endLine}">\n${excerpt(repo, e.path, e.startLine, e.endLine, 3)}\n</file>`)
+      .join("\n");
+    const searched = empty
+      .slice(0, 10)
+      .map((s) => (s.kind === "files" ? `findFiles "${s.pattern}" -> no files` : `search "${s.pattern}"${s.pathGlob ? ` in ${s.pathGlob}` : " across the repo"} -> 0 hits`))
       .join("\n");
     return runAgent({
       role: "critic",
@@ -204,9 +227,12 @@ export const critic = {
       tools: [],
       output: Verdict,
       system:
-        "You are the critic on a code takeover team. Judge one answer against the lines it cites (shown with 3 lines of context). " +
-        "Return redo if the cited lines don't support the answer, or if the answer is generic rather than naming files, functions or settings. Otherwise ok. Give a one-sentence reason.",
-      input: `Question: ${q.question}\n\nAnswer (${a.confidence} confidence):\n${a.answer}\n\nCited lines:\n${cited}`,
+        "You are the critic on a code takeover team. Judge one answer against its evidence: the lines it cites (shown with 3 lines of context) and the searches the system recorded that found nothing. " +
+        "A claim that something exists must be backed by cited lines. A claim that something is absent may rest on searches with 0 hits, but only if those searches would have found it had it existed: the right patterns, across the repo or the right folders. " +
+        "Return redo if the evidence doesn't support the answer, if an absence claim rests on a narrow or wrong search, or if the answer is generic rather than naming files, functions or settings. Otherwise ok. Give a one-sentence reason.",
+      input:
+        `Question: ${q.question}\n\nAnswer (${a.confidence} confidence):\n${a.answer}\n\n` +
+        `Cited lines:\n${cited || "(none)"}\n\nSearches that found nothing (recorded by the system):\n${searched || "(none)"}`,
       summarize: (o) => (o.verdict === "ok" ? "Answer holds up" : "Sent back"),
     });
   },

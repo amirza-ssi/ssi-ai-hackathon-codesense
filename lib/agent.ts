@@ -46,7 +46,10 @@ export async function runAgent<T>(o: {
   emit: Emit;
   maxSteps?: number;
   tokenBudget?: number;
+  /** After this, the agent is asked to wrap up and submit. */
   deadline?: number;
+  /** No model call may run past this: each call's timeout shrinks to fit, and none starts with under 3 s left. */
+  hardDeadline?: number;
   summarize?: (out: T) => string;
   onTokens?: (n: number) => void;
 }): Promise<T> {
@@ -75,12 +78,18 @@ export async function runAgent<T>(o: {
         if (wrapUpSteps === 0) messages.push({ role: "user", content: WRAP_UP });
         wrapUpSteps++;
       }
-      const res = await llm().chat.completions.create({
-        model: o.model,
-        messages,
-        tools: specs, // same list every step
-        tool_choice: TOOL_CHOICE(),
-      });
+      const left = o.hardDeadline === undefined ? Infinity : o.hardDeadline - Date.now();
+      if (left < 3_000) throw new Error("Stopped at the run's hard time limit");
+      const res = await llm().chat.completions.create(
+        {
+          model: o.model,
+          messages,
+          tools: specs, // same list every step
+          tool_choice: TOOL_CHOICE(),
+        },
+        // A retry only when there's time for one; never past the hard deadline.
+        { timeout: Math.min(90_000, left), maxRetries: left > 60_000 ? 1 : 0 }
+      );
       used += res.usage?.prompt_tokens ?? 0;
       o.onTokens?.(res.usage?.total_tokens ?? 0);
       o.emit({ type: "usage", run, used, budget });

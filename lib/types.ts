@@ -94,8 +94,13 @@ export const TraceAnswer = InvestigatorAnswer.extend({
   ),
 });
 
+/** A search an investigator ran, recorded by the system (not reported by the model). */
+export type SearchRecord = { kind?: "files"; pattern: string; pathGlob?: string; hits: number };
+
 export type Answer = z.infer<typeof InvestigatorAnswer> & {
   usage?: Usage;
+  /** Searches that found nothing: the evidence for an absence claim. */
+  searches?: SearchRecord[];
   status: "verified" | "unverified";
   redone: boolean;
   criticNote?: string;

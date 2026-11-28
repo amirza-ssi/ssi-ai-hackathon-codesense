@@ -106,7 +106,7 @@ function AnswerBlock({ a, repo, excerpts }: { a: Answer; repo: Pick<RepoRef, "ho
         <ReactMarkdown>{a.answer}</ReactMarkdown>
       </div>
       {a.criticNote && <p className="m-0 text-[13px] leading-5 text-warning">Critic: {a.criticNote}</p>}
-      <Citations repo={repo} evidence={a.evidence} excerpts={excerpts} />
+      <Citations repo={repo} evidence={a.evidence} excerpts={excerpts} searches={a.searches} />
     </>
   );
 }

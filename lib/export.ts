@@ -35,7 +35,8 @@ export function toMarkdown(r: Report): string {
   for (const q of r.questions) {
     const ans = r.answers.find((x) => x.questionId === q.id);
     if (!ans) continue;
-    out.push(`### ${q.question}`, "", `_${ans.status}, ${ans.confidence} confidence_`, "", ans.answer, "", `Evidence: ${cites(ans.evidence)}`, "");
+    const searched = ans.searches?.length ? ` · searched with no matches: ${ans.searches.map((s) => `\`${s.pattern}\``).join(", ")}` : "";
+    out.push(`### ${q.question}`, "", `_${ans.status}, ${ans.confidence} confidence_`, "", ans.answer, "", `Evidence: ${ans.evidence.length ? cites(ans.evidence) : "none cited"}${searched}`, "");
   }
   out.push("---", "CodeSense is a first pass that speeds engineers up, never a replacement for their review.");
   return out.join("\n");

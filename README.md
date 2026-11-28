@@ -18,12 +18,12 @@ Prepass ─► Lead ─► Investigators ─► Critic ─► Planner ─► Rep
 | --- | --- | --- |
 | Prepass | none | Loads the repo once into memory; finds the stack, entry points, tests, CI, Docker, README run steps and dependency versions (lockfiles first). |
 | Lead | `MODEL_SMART` | Plans 5–8 takeover questions from a fixed checklist plus the repo's specifics; replans once from the critic's gaps. |
-| Investigators | `MODEL_FAST` | One question each, 3 in parallel, with read-only `search`, `readLines` and `listDir`. They cite line ranges; the system pulls the lines itself. |
+| Investigators | `MODEL_FAST` | One question each, 3 in parallel, with read-only `search`, `findFiles`, `readLines` and `listDir`. They cite line ranges; the system pulls the lines itself. |
 | Auditor | `MODEL_FAST` | OSV.dev advisories plus deps.dev latest versions; hands each high or critical advisory to an investigator to check whether it's used. |
 | Critic | `MODEL_SMART` | Checks every answer as it lands (code checks first, then support and specificity), finds gaps, and reviews the plan's evidence and sequencing. |
 | Planner | `MODEL_SMART` | Risk rating, effort range, top risks, recommendation and a three-phase plan; checks end-of-life claims with endoflife.date. Revises once. |
 
-Stop rules: one redo per answer, one replan round, one plan revision, and nothing new after 240 s (a partial report is marked as partial). Each agent has a step budget (8 for most agents) and a token budget (40k input tokens for investigators and the Auditor); the conversation is append-only (no earlier message is edited), which models with preserved thinking require.
+Stop rules: one redo per answer, one replan round, one plan revision. Runs are split into timed phases (`PHASES` in `lib/crew.ts`): new investigations start in the first 150 s, the planner starts by 200 s, and no model call runs past 280 s, so a run always returns a report (marked partial if it ran short) before Vercel's 300 s limit. Each agent has a step and token budget, and agent conversations are append-only. Absence claims such as "no tests" are backed by the searches the system records (`search` and `findFiles` with 0 hits).
 
 ## The code
 
