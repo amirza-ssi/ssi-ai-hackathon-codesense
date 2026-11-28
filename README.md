@@ -58,7 +58,9 @@ Open http://localhost:3000. The assessment page opens on a recorded run; **Run l
 | `MODEL_SMART` | Lead, critic, planner (recommended: Claude Sonnet 5.5) |
 | `TOOL_CHOICE` | `auto` (default); `required` only for models that accept forced tool use |
 | `GITHUB_TOKEN` | Optional; fine-grained, public repos read-only |
-| `LIVE_RUNS_PER_HOUR` | Per-IP limit on live runs (default 5) |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared store for the report cache and run limits (set by the Vercel Marketplace Upstash integration) |
+| `LIVE_RUNS_PER_HOUR` | Live runs per IP per hour (default 5) |
+| `LIVE_RUNS_PER_DAY` | Live runs across everyone per day (default 100) |
 
 Deploy on Vercel Hobby: import the repo, add the variables under Project → Settings → Environment Variables. The route sets `maxDuration = 300`.
 
@@ -79,6 +81,6 @@ Result: *finds N of 10 planted issues* (fill in once measured).
 ## Limits
 
 - Public `https://` git repos only; no SSH, no private repos. Repos over about 50 MB, or clones over 30 seconds, are refused.
-- The report cache (by repo URL, 24 h) and the per-IP limit are in memory, so they hold per server instance. Use Upstash Redis or Vercel Blob for production.
+- Reports are cached by repo and commit for 7 days, so the same commit is never paid for twice; only complete reports are cached. The cache and the live-run limits use Upstash Redis when it is configured, and fall back to memory (per server instance) when it isn't. If the store is unreachable, runs go ahead rather than failing.
 - Version parsing covers npm, PyPI, NuGet, Go, Maven, crates.io, RubyGems and Packagist; versions without a lockfile are labelled "declared".
 - endoflife.date's v1 API is in beta and may change.

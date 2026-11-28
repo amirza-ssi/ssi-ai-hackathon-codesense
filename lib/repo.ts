@@ -165,6 +165,27 @@ async function loadWithGit(url: string, host: string, repoPath: string, branchHi
   }
 }
 
+/**
+ * The commit a repo URL points at right now (its default branch, or the branch in the URL), from one
+ * git request: no download and no GitHub REST quota. Null when it can't be resolved in time.
+ */
+export async function resolveHead(url: string, branch?: string, timeoutMs = 10_000): Promise<string | null> {
+  try {
+    const [{ default: git }, { default: http }] = await Promise.all([import("isomorphic-git"), import("isomorphic-git/http/node")]);
+    const want = branch ? `refs/heads/${branch}` : "HEAD";
+    let timer: NodeJS.Timeout | undefined;
+    const refs = await Promise.race([
+      git.listServerRefs({ http, url: `${url}.git`, prefix: want, protocolVersion: 2 }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]).finally(() => clearTimeout(timer));
+    return refs?.find((r) => r.ref === want)?.oid ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadRepo(input: string): Promise<Repo> {
   const { url, host, repoPath, branch } = parseRepoUrl(input);
   let repo: Repo;

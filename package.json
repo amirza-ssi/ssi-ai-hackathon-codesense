@@ -11,6 +11,7 @@
     "check-repo": "tsx scripts/check-repo.ts"
   },
   "dependencies": {
+    "@upstash/redis": "^1.41.1",
     "fflate": "^0.8.3",
     "isomorphic-git": "^1.44.19",
     "lucide-react": "^1.81.0",
