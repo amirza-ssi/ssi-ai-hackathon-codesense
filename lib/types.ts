@@ -46,6 +46,8 @@ export type Facts = {
   readme: string | null;
   readmeRun: string | null;
   depCount: number;
+  /** Manifest dependencies with version ranges and no lockfile: not sent to OSV, because the installed version is unknown. */
+  unpinnedDeps: { count: number; examples: string[] };
   lockfiles: string[];
 };
 

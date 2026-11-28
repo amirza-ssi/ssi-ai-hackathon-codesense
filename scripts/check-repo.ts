@@ -27,6 +27,7 @@ async function main() {
   ok("README run", facts.readmeRun ? facts.readmeRun.split("\n")[0] : "no run section found");
   ok("Dependencies", `${deps.length} (${deps.filter((d) => d.source === "lockfile").length} from lockfiles); lockfiles: ${facts.lockfiles.join(", ") || "none"}`);
   if (deps.length) console.log("                 " + deps.slice(0, 8).map((d) => `${d.name}@${d.version}`).join(", ") + (deps.length > 8 ? ", …" : ""));
+  ok("Not checked", facts.unpinnedDeps.count ? `${facts.unpinnedDeps.count} with version ranges and no lockfile, e.g. ${facts.unpinnedDeps.examples.slice(0, 5).join(", ")}` : "none");
 
   const hits = search(repo, pattern);
   ok("Search", `"${pattern}" → ${hits.length} hits (max 30)`);

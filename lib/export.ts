@@ -43,6 +43,7 @@ export function renderMarkdown(d: ReportDoc): string {
   } else {
     out.push(`_${d.findingsNote}_`, "");
   }
+  if (d.uncheckedNote) out.push(`> ${d.uncheckedNote}`, "");
 
   if (d.phases) {
     out.push("## Modernization plan", "");

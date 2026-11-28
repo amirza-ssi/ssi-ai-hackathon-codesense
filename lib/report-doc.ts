@@ -40,6 +40,7 @@ export type ReportDoc = {
     cites: Cite[];
   }[];
   findingsNote: string;
+  uncheckedNote: string;
   phases: null | { title: string; items: { title: string; why: string; effort: string; level: Level; riskLabel: string; cites: Cite[] }[] }[];
   qa: {
     question: string;
@@ -70,6 +71,13 @@ const LOG_LABEL: Record<LogEntry["kind"], string> = {
   unverified: "Unverified",
   deadline: "Time limit",
 };
+
+/** Sentence about dependencies the audit couldn't check because they're version ranges with no lockfile. */
+export function uncheckedNote(u: { count: number; examples: string[] } | undefined): string {
+  if (!u?.count) return "";
+  const eg = u.examples.slice(0, 3).join(", ");
+  return `${u.count} ${u.count === 1 ? "package wasn't" : "packages weren't"} checked: ${u.count === 1 ? "its version is a range" : "their versions are ranges"} with no lockfile, so the installed version is unknown${eg ? ` (for example ${eg})` : ""}. Add a lockfile to check ${u.count === 1 ? "it" : "them"}.`;
+}
 
 export function citeLabel(e: Evidence) {
   return `${e.path}:${e.startLine}${e.endLine !== e.startLine ? `–${e.endLine}` : ""}`;
@@ -141,6 +149,7 @@ export function buildReportDoc(r: Report, now = new Date()): ReportDoc {
       : r.log.some((l) => /audit failed|OSV/i.test(l.detail))
         ? "Dependencies weren't checked: the advisory database couldn't be reached."
         : "No known advisories for the dependencies with exact versions.",
+    uncheckedNote: uncheckedNote(r.facts.unpinnedDeps),
     phases: r.phases
       ? (
           [

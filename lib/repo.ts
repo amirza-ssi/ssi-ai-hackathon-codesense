@@ -2,6 +2,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertPublicHostname, BlockedHostError, publicHttp } from "./net-guard";
 import type { RepoRef } from "./types";
 
 /* Load a public repo once, then serve every read from memory. */
@@ -32,6 +33,12 @@ export function parseRepoUrl(input: string): { url: string; host: string; repoPa
   if (u.protocol !== "https:") throw new UserError("Only public https:// git URLs are supported. SSH URLs and private repos are out of scope.");
   if (u.username || u.password) throw new UserError("Remove credentials from the URL. Only public repos are supported.");
   const host = u.hostname.toLowerCase();
+  try {
+    assertPublicHostname(host, u.port);
+  } catch (err) {
+    if (err instanceof BlockedHostError) throw new UserError(`${err.message} Paste a public repo URL, such as https://github.com/owner/repo.`);
+    throw err;
+  }
   let parts = u.pathname.replace(/\.git$/, "").split("/").filter(Boolean);
   let branch: string | undefined;
   // https://github.com/o/r/tree/branch  |  https://gitlab.com/g/p/-/tree/branch
@@ -115,7 +122,8 @@ async function loadFromGitHub(repoPath: string, branchHint?: string): Promise<Re
 }
 
 async function loadWithGit(url: string, host: string, repoPath: string, branchHint?: string): Promise<Repo> {
-  const [{ default: git }, { default: http }] = await Promise.all([import("isomorphic-git"), import("isomorphic-git/http/node")]);
+  const { default: git } = await import("isomorphic-git");
+  const http = publicHttp; // only public addresses, every redirect re-checked
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "codesense-"));
   try {
     const clone = git.clone({ fs, http, dir, url: `${url}.git`, singleBranch: true, depth: 1, ref: branchHint });
@@ -127,6 +135,7 @@ async function loadWithGit(url: string, host: string, repoPath: string, branchHi
       await Promise.race([clone, timeout]);
     } catch (err) {
       if (err instanceof UserError) throw err;
+      if (err instanceof BlockedHostError || (err as NodeJS.ErrnoException).code === "EBLOCKEDHOST") throw new UserError((err as Error).message);
       throw new UserError(`Couldn't clone ${url}. Check that it is a public git repository. (${(err as Error).message})`);
     } finally {
       clearTimeout(timer);
@@ -171,7 +180,8 @@ async function loadWithGit(url: string, host: string, repoPath: string, branchHi
  */
 export async function resolveHead(url: string, branch?: string, timeoutMs = 10_000): Promise<string | null> {
   try {
-    const [{ default: git }, { default: http }] = await Promise.all([import("isomorphic-git"), import("isomorphic-git/http/node")]);
+    const { default: git } = await import("isomorphic-git");
+    const http = publicHttp;
     const want = branch ? `refs/heads/${branch}` : "HEAD";
     let timer: NodeJS.Timeout | undefined;
     const refs = await Promise.race([

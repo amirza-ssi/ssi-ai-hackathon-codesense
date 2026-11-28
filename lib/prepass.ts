@@ -19,7 +19,7 @@ const FRAMEWORKS: Record<string, string> = {
 
 export function prepass(repo: Repo): { facts: Facts; deps: ReturnType<typeof parseDeps>["deps"] } {
   const paths = [...repo.files.keys()];
-  const { deps, lockfiles } = parseDeps(repo);
+  const { deps, lockfiles, unpinned } = parseDeps(repo);
 
   const langs = new Map<string, number>();
   for (const p of paths) {
@@ -101,6 +101,7 @@ export function prepass(repo: Repo): { facts: Facts; deps: ReturnType<typeof par
     readme: readmePath,
     readmeRun,
     depCount: deps.length,
+    unpinnedDeps: unpinned,
     lockfiles,
   };
   return { facts, deps };

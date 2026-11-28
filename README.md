@@ -88,7 +88,7 @@ Result: *finds N of 10 planted issues* (fill in once measured).
 
 ## Limits
 
-- Public `https://` git repos only; no SSH, no private repos. Repos over about 50 MB, or clones over 30 seconds, are refused.
+- Public `https://` git repos only; no SSH, no private repos. Hosts are checked before anything is fetched (`lib/net-guard.ts`): IP addresses, `localhost`, internal names and non-standard ports are refused, and every connection, redirects included, must resolve to a public address. Repos over about 50 MB, or clones over 30 seconds, are refused.
 - Reports are cached by repo and commit for 7 days, so the same commit is never paid for twice; only complete reports are cached. The cache and the live-run limits use Upstash Redis when it is configured, and fall back to memory (per server instance) when it isn't. If the store is unreachable, runs go ahead rather than failing.
-- Version parsing covers npm, PyPI, NuGet, Go, Maven, crates.io, RubyGems and Packagist; versions without a lockfile are labelled "declared".
+- Version parsing covers npm, PyPI, NuGet, Go, Maven, crates.io, RubyGems and Packagist. Only exact versions are checked against OSV: lockfile versions, and exact pins in manifests (labelled "declared"). Version ranges with no lockfile (`^4`, `>=2.31`, `1.*`) aren't guessed; the report counts them as not checked and says so.
 - endoflife.date's v1 API is in beta and may change.

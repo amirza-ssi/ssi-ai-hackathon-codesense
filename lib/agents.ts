@@ -327,6 +327,9 @@ export function planner(input: { facts: Facts; questions: Question[]; answers: A
           ci: input.facts.ci.length ? input.facts.ci : "none found",
           answers: input.answers.map((a) => ({ ...trimAnswer(a), question: input.questions.find((q) => q.id === a.questionId)?.question })),
           findings: input.findings,
+          dependenciesNotChecked: input.facts.unpinnedDeps.count
+            ? `${input.facts.unpinnedDeps.count} packages have version ranges and no lockfile, so they weren't checked for advisories (e.g. ${input.facts.unpinnedDeps.examples.slice(0, 3).join(", ")}). Treat the dependency audit as incomplete.`
+            : "none",
         },
         null,
         1

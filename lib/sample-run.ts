@@ -28,6 +28,7 @@ const facts: Facts = {
   readme: "README.md",
   readmeRun: "README.md:5-14\n## Running locally\n1. Open ClinicPortal.sln in Visual Studio\n2. Run `./scripts/setup-db.ps1`\n3. Press F5",
   depCount: 31,
+  unpinnedDeps: { count: 0, examples: [] },
   lockfiles: [],
 };
 

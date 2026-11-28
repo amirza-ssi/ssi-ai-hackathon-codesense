@@ -4,7 +4,8 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { Chip, Citations, RiskChip } from "@/components/ui";
 import type { RunState } from "@/lib/run-state";
-import type { Answer, Finding, LogEntry, PlanItem, Report, RepoRef } from "@/lib/types";
+import type { Answer, Facts, Finding, LogEntry, PlanItem, Report, RepoRef } from "@/lib/types";
+import { uncheckedNote } from "@/lib/report-doc";
 import { ExportButtons } from "./ExportButtons";
 
 const TABS = ["Takeover assessment", "Onboarding Q&A", "Risks", "Modernization plan", "Verification log"] as const;
@@ -78,7 +79,7 @@ export function ReportTabs({ state }: { state: RunState }) {
           ) : (
             <Empty>Answers appear here as investigators finish.</Empty>
           ))}
-        {tab === "Risks" && repo && <RisksPanel findings={findings} repo={repo} excerpts={excerpts} />}
+        {tab === "Risks" && repo && <RisksPanel findings={findings} repo={repo} excerpts={excerpts} unchecked={(report?.facts ?? state.facts)?.unpinnedDeps} />}
         {tab === "Risks" && !repo && <Empty>The auditor starts once the repository is loaded.</Empty>}
         {tab === "Modernization plan" &&
           (report?.phases && repo ? (
@@ -183,10 +184,30 @@ const USAGE: Record<string, { text: string; level: "low" | "medium" | "high" }> 
   "never-imported": { text: "Never imported", level: "low" },
 };
 
-function RisksPanel({ findings, repo, excerpts }: { findings: Finding[] | null; repo: Pick<RepoRef, "host" | "path" | "sha">; excerpts?: Record<string, string> }) {
+function RisksPanel({
+  findings,
+  repo,
+  excerpts,
+  unchecked,
+}: {
+  findings: Finding[] | null;
+  repo: Pick<RepoRef, "host" | "path" | "sha">;
+  excerpts?: Record<string, string>;
+  unchecked?: Facts["unpinnedDeps"];
+}) {
+  const note = uncheckedNote(unchecked);
+  const notice = note ? <p className="m-0 mt-3 rounded-lg bg-warning-tint px-3 py-2 text-[13px] leading-5 text-warning">{note}</p> : null;
   if (!findings) return <Empty>The auditor is checking dependencies against OSV.dev.</Empty>;
-  if (!findings.length) return <Empty>No known advisories for the dependencies the auditor could read.</Empty>;
+  if (!findings.length)
+    return (
+      <>
+        <Empty>No known advisories for the dependencies with exact versions.</Empty>
+        {notice}
+      </>
+    );
   return (
+    <>
+    {notice}
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] border-collapse text-left">
         <caption className="sr-only">Dependency advisories</caption>
@@ -241,6 +262,7 @@ function RisksPanel({ findings, repo, excerpts }: { findings: Finding[] | null; 
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

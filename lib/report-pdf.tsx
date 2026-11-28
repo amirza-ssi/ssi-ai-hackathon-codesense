@@ -271,6 +271,7 @@ export function ReportPdf({ d }: { d: ReportDoc }) {
         ) : (
           <Text style={s.muted}>{d.findingsNote}</Text>
         )}
+        {d.uncheckedNote ? <Text style={[s.small, { marginTop: 6, color: C.level.medium.fg }]}>{d.uncheckedNote}</Text> : null}
 
         {d.phases && (
           <View>
