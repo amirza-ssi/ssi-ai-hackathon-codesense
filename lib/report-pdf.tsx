@@ -352,7 +352,9 @@ export function ReportPdf({ d }: { d: ReportDoc }) {
           <Text>
             CodeSense · {d.repoLabel} @ {d.commit}
           </Text>
-          <Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
+          {/* No page numbers: any `render` prop sends every page through @react-pdf/layout 5.2's relayout,
+              which re-resolves lineHeight on each pass until reports past ~10 pages fail ("unsupported number"). */}
+          <Text>Generated {d.generated}</Text>
         </View>
       </Page>
     </Document>
