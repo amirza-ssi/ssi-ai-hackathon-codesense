@@ -100,11 +100,23 @@ export function FlowStrip({ state, onExplain, explainOpen }: { state: RunState; 
   const seen = new Set(cards.map((c) => c.role));
   const { lit } = state;
 
+  // Live counts: how often the Critic sent work back, and how many investigators ran.
+  const handoffs = { redo: 0, gaps: 0, review: 0 };
+  for (const e of state.events) {
+    if (e.type !== "handoff" || e.from !== "Critic") continue;
+    if (e.to === "Lead") handoffs.gaps++;
+    else if (e.to === "Planner") handoffs.review++;
+    else handoffs.redo++;
+  }
+  const withCount = (label: string, n: number) => (n ? `${label} ×${n}` : label);
+  const invCards = Object.values(state.cards).filter((c) => c.role === "investigator");
+  const investigators = { total: invCards.length, running: invCards.filter((c) => c.status === "running").length };
+
   const arc = (from: Role, to: Role, on: boolean, label: string, h: number) => {
     const a = pos(from), b = pos(to);
     const mx = (a.x + b.x) / 2;
     return (
-      <g key={label}>
+      <g key={`${from}-${to}`}>
         <path
           d={`M ${a.x} ${a.y - R} C ${a.x} ${a.y - h}, ${b.x} ${b.y - h}, ${b.x} ${b.y - R}`}
           fill="none"
@@ -167,9 +179,9 @@ export function FlowStrip({ state, onExplain, explainOpen }: { state: RunState; 
         {line("investigator", "critic", "i-c")}
         {line("critic", "planner", "c-p")}
         {line("planner", "report", "p-r")}
-        {arc("critic", "investigator", lit.redo, "redo", 34)}
-        {arc("critic", "lead", lit.gaps, "gaps", 62)}
-        {arc("critic", "planner", lit.review, "plan review", 34)}
+        {arc("critic", "investigator", lit.redo, withCount("redo", handoffs.redo), 34)}
+        {arc("critic", "lead", lit.gaps, withCount("gaps", handoffs.gaps), 62)}
+        {arc("critic", "planner", lit.review, withCount("plan review", handoffs.review), 34)}
         {NODES.map((n) => {
           const on = active.has(n.role);
           const used = seen.has(n.role);
@@ -194,6 +206,12 @@ export function FlowStrip({ state, onExplain, explainOpen }: { state: RunState; 
               <text x={n.x} y={n.y + R + 16} paintOrder="stroke" stroke="var(--surface)" strokeWidth={4} strokeLinejoin="round" textAnchor="middle" fontSize="11" fill="var(--ink)" fontWeight={on ? 600 : 400}>
                 {n.label}
               </text>
+              {n.role === "investigator" && investigators.total > 0 && (
+                <text x={n.x} y={n.y + R + 29} paintOrder="stroke" stroke="var(--surface)" strokeWidth={4} strokeLinejoin="round" textAnchor="middle" fontSize="9" fill="var(--slate)">
+                  {investigators.running ? `${investigators.running} running · ` : ""}
+                  {investigators.total - investigators.running} done
+                </text>
+              )}
             </g>
           );
         })}

@@ -9,6 +9,7 @@ import type { TimedEvent } from "@/lib/types";
 import { FlowStrip } from "./FlowStrip";
 import { ExplainPanel } from "./ExplainPanel";
 import { Timeline } from "./Timeline";
+import { KeyMoments, NowPanel, RunHeader } from "./RunProgress";
 import { download } from "@/lib/download";
 import { ReportTabs } from "./ReportTabs";
 
@@ -178,10 +179,13 @@ export function AssessApp() {
         </p>
       )}
 
+      <RunHeader state={state} />
       <ExplainPanel open={explainOpen} onClose={closeExplain} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <FlowStrip state={state} onExplain={() => setExplainOpen((o) => !o)} explainOpen={explainOpen} />
+          {running && <NowPanel state={state} />}
+          {state.events.length > 0 && <KeyMoments state={state} />}
           <Timeline state={state} />
         </div>
         <div className="min-w-0">

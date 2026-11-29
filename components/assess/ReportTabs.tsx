@@ -33,6 +33,14 @@ export function ReportTabs({ state }: { state: RunState }) {
   const findings = report?.findings ?? state.findings;
   const log = report?.log ?? state.log;
 
+  // Counts fill in during the run, so results are visible before the report is ready.
+  const tabCount = (t: Tab): string | null => {
+    if (t === "Onboarding Q&A") return answers.length ? `${answers.filter((x) => x.a).length}/${answers.length}` : null;
+    if (t === "Risks") return findings?.length ? String(findings.length) : null;
+    if (t === "Verification log") return log.length ? String(log.length) : null;
+    return null;
+  };
+
   return (
     <section aria-label="Report" className="flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-surface">
       {report && (
@@ -60,6 +68,7 @@ export function ReportTabs({ state }: { state: RunState }) {
             }`}
           >
             {t}
+            {tabCount(t) && <span className="tnum ml-1.5 rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-semibold text-slate ring-1 ring-line">{tabCount(t)}</span>}
           </button>
         ))}
       </div>
