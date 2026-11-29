@@ -35,7 +35,8 @@ export type KeyMoment = { t: number; role: Role; text: string; sentBack?: boolea
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const firstSentence = (s: string) => s.split(/(?<=\.)\s/)[0].replace(/\.$/, "");
-const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+// Lowercase an ordinary leading word ("The cited…") but not names like "Web.config" or "OSV".
+const lowerFirst = (s: string) => (/^[A-Z][a-z]+(?![\w.])/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 /** The few decisions that explain a run, out of the dozens of events it emits. */
 export function keyMoments(events: TimedEvent[]): KeyMoment[] {
@@ -44,7 +45,7 @@ export function keyMoments(events: TimedEvent[]): KeyMoment[] {
   for (const e of events) {
     const t = e.t - t0;
     if (e.type === "plan") out.push({ t, role: "lead", text: `Lead planned ${plural(e.questions.length, "question")}` });
-    else if (e.type === "handoff" && e.from === "Auditor") out.push({ t, role: "auditor", text: `Auditor sent ${e.reason} to the investigators` });
+    else if (e.type === "handoff" && e.from === "Auditor") out.push({ t, role: "auditor", text: `Auditor flagged ${e.reason}` });
     else if (e.type === "handoff" && e.from === "Critic" && e.to.startsWith("Investigator"))
       out.push({ t, role: "critic", sentBack: true, text: `Critic sent ${e.to}'s answer back: ${lowerFirst(firstSentence(e.reason))}` });
     else if (e.type === "gaps" && e.gaps.length) out.push({ t, role: "critic", sentBack: true, text: `Critic found ${plural(e.gaps.length, "gap")}: ${lowerFirst(firstSentence(e.gaps[0].detail))}` });
